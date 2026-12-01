@@ -3,7 +3,7 @@
  *
  * The SVGs in public/images/assets/svg are traced outlines of 150–220KB each. Drawn inline
  * and moved on scroll they cost a repaint per frame; as images they are composited once.
- * Each is filled with PALETTE.paperLight (read from lib/palette.ts so the two never drift)
+ * Each is filled with PALETTE.paper (the beige it is drawn in on the night) (read from lib/palette.ts so the two never drift)
  * and exported at 2x its largest display size (a 2560×1440 viewport, see NinaroHome).
  *
  *   node scripts/rasterise-art.mjs
@@ -17,8 +17,8 @@ const require = createRequire(path.join(root, 'package.json'))
 const sharp = require('sharp')
 
 const palette = readFileSync(path.join(root, 'lib/palette.ts'), 'utf8')
-const TINT = palette.match(/paperLight:\s*'(#[0-9A-Fa-f]{6})'/)?.[1]
-if (!TINT) throw new Error('PIGMENT.paperLight not found in lib/palette.ts')
+const TINT = palette.match(/\bpaper:\s*'(#[0-9A-Fa-f]{6})'/)?.[1]
+if (!TINT) throw new Error('PIGMENT.paper not found in lib/palette.ts')
 
 /* Largest display size at 2560×1440, doubled. `width` or `height` sets the long side. */
 const ART = [

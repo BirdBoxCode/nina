@@ -6,7 +6,8 @@ import type { SelectedWork } from '@/lib/sanity/queries'
 import { animate, motion, useDragControls, useMotionValue } from 'framer-motion'
 import { TransitionLink, useTransitionCovered, REVEAL_CLEAR_DELAY } from '@/components/PageTransition'
 import { NavBand, NavCrest, NAV_TRANSITION, navBarPad, navIconWidth, useScrolled } from '@/components/SideNav'
-import { INK_RGB, PALETTE } from '@/lib/palette'
+import { INK_RGB, PALETTE, PIGMENT } from '@/lib/palette'
+import { MoteField, NightAir, type MoteLayer, type MoteRise } from '@/components/NightAtmosphere'
 import { HomeIntro, useIntroOnce, type IntroLayout } from '@/components/HomeIntro'
 import { InkArt } from '@/components/InkArt'
 import { FlowerIcon, FlowerStrip } from '@/components/FlowerIcon'
@@ -34,31 +35,56 @@ const DIMMED = PALETTE.inkFaint
 const RULE = PALETTE.rule
 const ACCENT = PALETTE.ink
 
-/* Selected work: a pinned strip (Paper, "horizontal scroll bottom"). A cool lavender-grey
-   ground with a lime wash at its top edge and a periwinkle pool in the band's lower left.
-   Line art in paperLight, the hero's paper a step lighter, so it stays visible on the grey. */
-/* Ground tone, down the whole section. */
-const STRIP_TONE = 'linear-gradient(to bottom, #A6AAB3, #A3A7B4 50%, #A0A5B6)'
-/* Lime wash: #EAFFB2 at 76% at the top edge, gone 219px down at 1728 wide. */
-const STRIP_LIME = 'linear-gradient(to bottom, rgba(234, 255, 178, .757), rgba(234, 255, 178, 0))'
-const STRIP_LIME_H = '12.67vw'
-/* Periwinkle pool, lower left of the band. */
-const STRIP_POOL = 'radial-gradient(ellipse 50% 60% at 0% 100%, rgba(141, 148, 192, .85), rgba(141, 148, 192, 0) 70%)'
-/* Small labels and links on the grey: plum ink deepened to 5:1 (INK alone is 3.7:1). */
-const STRIP_LABEL = '#3A3349'
-const STRIP_RULE = 'rgba(58, 51, 73, .25)'
-/* Card frames before a Sanity image is set: a pale paper wash. */
-const STRIP_EMPTY = 'rgba(246, 243, 236, .35)'
-/* Design proportions at 1728 wide: 573×661 cards, 98px gaps, 89px row padding. */
-const STRIP = { cardW: '33.16vw', cardWNarrow: '72vw', gap: '5.67vw', pad: '5.15vw', inset: '10px', radius: '8px' }
+/* Selected work: a pinned strip on night violet, faded in from the paper so the hero's
+   wings sink behind it. Light text and beige line art on top; the cards slide sideways
+   while the band holds still. */
+const NIGHT_TEXT = PALETTE.paperLight
+const NIGHT_LABEL = PIGMENT.lavenderMist
+const NIGHT_RULE = 'rgba(197, 200, 245, .22)'
+/* How far the paper takes to turn to night at the top of the section. */
+const NIGHT_FADE = 'clamp(220px, 38vh, 420px)'
+/* The fade follows a smootherstep curve sampled finely: a few straight segments left
+   visible creases (bands) where each one met the next. */
+const NIGHT_GROUND = `linear-gradient(to bottom, ${Array.from({ length: 25 }, (_, i) => {
+  const t = i / 24
+  const a = t * t * t * (t * (t * 6 - 15) + 10)
+  return `rgba(47, 46, 69, ${a.toFixed(3)}) calc(${NIGHT_FADE} * ${t.toFixed(4)})`
+}).join(', ')})`
+/* Card frames: frameNight as a solid fill, with a faint lit top edge and rim, and a soft
+   drop shadow so the cards lift off the night. */
+const NIGHT_FRAME: React.CSSProperties = {
+  background: PIGMENT.frameNight,
+  boxShadow:
+    'inset 0 1px 0 rgba(246, 243, 236, .08), inset 0 0 0 1px rgba(197, 200, 245, .07), 0 26px 50px -20px rgba(20, 19, 34, .6)',
+}
+/* NIGHT_FADE in px, for the canvas motes. */
+const nightFadePx = () => Math.min(420, Math.max(220, window.innerHeight * 0.38))
+
+/* Glowing motes in two depth planes on the night. Further back: smaller, dimmer, slower
+   on scroll. Colours: lavenderMist and sageMist. */
+const MOTE_COLORS = ['197, 200, 245', '197, 200, 245', '203, 204, 188']
+const MOTES_FAR: MoteLayer = {
+  count: 22, narrowCount: 10, size: [7, 14], alpha: [0.35, 0.75], rise: [4, 9],
+  sway: 8, parallax: 0.15, soft: 0.35, colors: MOTE_COLORS, glow: true, flare: 0.5,
+}
+const MOTES_MID: MoteLayer = {
+  count: 12, narrowCount: 6, size: [11, 22], alpha: [0.5, 1], rise: [8, 16],
+  sway: 14, parallax: 0.45, soft: 0.1, colors: MOTE_COLORS, glow: true, flare: 1,
+}
+/* Far and mid motes rise on out of the night into the paper above as soft periwinkle-
+   violet haze (no core), thinning out within 200px past the visible edge. */
+const NIGHT_RISE: MoteRise = { above: 200, color: '120, 125, 178', alpha: 0.9 }
+
+/* Strip proportions at 1728 wide: 573×661 cards, 98px gaps, 89px row padding. */
+const STRIP = { cardW: '33.16vw', cardWNarrow: '72vw', gap: '5.67vw', pad: '5.15vw', radius: '8px' }
 /* Room the band keeps for the heading and captions around the cards. */
 const STRIP_TEXT_SPACE = '240px'
 /* Line art depth: share of the track's travel each layer moves (cards are 1). Far layers
    lag, the near one runs ahead, so the planes part as the strip slides. */
 const STRIP_ART = {
-  dragon: { src: '/images/assets/art/dragon.webp', w: 2048, h: 1190, depth: 0.3, opacity: 0.4 },
-  bull: { src: '/images/assets/art/bull.webp', w: 3150, h: 2066, depth: 0.6, opacity: 0.9 },
-  sword: { src: '/images/assets/art/sword.webp', w: 1067, h: 2592, depth: 1.3, opacity: 0.6 },
+  dragon: { src: '/images/assets/art/dragon.webp', w: 2048, h: 1190, depth: 0.3, opacity: 0.2 },
+  bull: { src: '/images/assets/art/bull.webp', w: 3150, h: 2066, depth: 0.6, opacity: 0.2 },
+  sword: { src: '/images/assets/art/sword.webp', w: 1067, h: 2592, depth: 1.3, opacity: 0.22 },
 }
 /* Wings sinking under the strip: at full cover they keep this much opacity. */
 const SINK_ALPHA = 0.25
@@ -640,6 +666,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const workRef = useRef<HTMLElement | null>(null)
   // Selected work strip: the pinned run, the sticky band, and the sliding track. The band
   // is also the bounds the line art can be thrown within.
+  const groundRef = useRef<HTMLDivElement | null>(null)
   const runRef = useRef<HTMLDivElement | null>(null)
   const bandRef = useRef<HTMLDivElement | null>(null)
   const trackRef = useRef<HTMLDivElement | null>(null)
@@ -698,6 +725,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   )
   const scrolled = useScrolled()
   // The hero's own logo covers the crest's job until most of the hero has scrolled away.
+  // The bar turns to night once the dusk section's faded-in ground is under it.
+  const overNight = useScrolled(() => (workRef.current?.offsetTop ?? Infinity) + window.innerHeight * 0.3)
   const pastHero = useScrolled(() => window.innerHeight * 0.75)
 
   // Below ~900px the scattered menu stacks into a centred column (same stagger).
@@ -833,6 +862,9 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
     let frame = 0
     const apply = () => {
       frame = 0
+      // The haze drifts against the night's edge (colour, not motion: runs under reduced motion too).
+      const top = workRef.current?.getBoundingClientRect().top
+      if (top !== undefined) groundRef.current?.style.setProperty('--ny', `${top.toFixed(1)}px`)
       if (still) return
       const vh = window.innerHeight
       // Phones get a gentler hero separation.
@@ -847,7 +879,6 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
       set(wingsParRef.current, hy * (1 - PARALLAX.wings) * soft)
 
       // Wings sink under the strip: as it rises past the middle of the screen they fade.
-      const top = workRef.current?.getBoundingClientRect().top
       if (top !== undefined && wingsParRef.current) {
         const cover = Math.min(1, Math.max(0, (vh * 0.85 - top) / (vh * 0.55)))
         const sink = cover * cover * (3 - 2 * cover)
@@ -1073,7 +1104,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             transition: `padding-top ${NAV_TRANSITION}, ${DEPTH_EASE}`,
           }}
         >
-          <NavBand show={scrolled} />
+          <NavBand show={scrolled} dark={overNight} />
           <NavCrest compact show={pastHero && !menuOpen} />
           <button
             ref={menuBtnRef}
@@ -1114,7 +1145,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                 fontFamily: 'var(--font-display)',
                 fontWeight: 600,
                 fontSize: '18px',
-                color: MUTED,
+                color: overNight ? NIGHT_LABEL : MUTED,
+                transition: `color ${NAV_TRANSITION}`,
               }}
             >
               Tattoo
@@ -1452,9 +1484,28 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
       <section
         ref={workRef}
         className="relative z-[21]"
-        style={{ background: STRIP_TONE, '--run': '0px', '--s0': '0px', '--s1': '0px' } as React.CSSProperties}
+        style={{ paddingTop: NIGHT_FADE, color: NIGHT_TEXT, '--run': '0px', '--s0': '0px', '--s1': '0px' } as React.CSSProperties}
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0" style={{ height: STRIP_LIME_H, background: STRIP_LIME }} />
+        {/* Night ground, fading in from the paper over NIGHT_FADE. */}
+        <div ref={groundRef} aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: NIGHT_GROUND }}>
+          <NightAir fade={NIGHT_FADE} />
+          {/* Source glow: a soft periwinkle light along the night's top edge, slowly
+              swelling, so the motes rising out of it look lit from below. */}
+          <div
+            className="absolute inset-x-0"
+            style={{
+              top: `calc(${NIGHT_FADE} * .1)`,
+              height: `calc(${NIGHT_FADE} * 1.2)`,
+              background:
+                'radial-gradient(ellipse 60% 55% at 50% 72%, rgba(142, 151, 192, .3), transparent 72%), ' +
+                'radial-gradient(ellipse 30% 40% at 22% 78%, rgba(197, 200, 245, .14), transparent 70%), ' +
+                'radial-gradient(ellipse 28% 38% at 80% 76%, rgba(197, 200, 245, .12), transparent 70%)',
+              opacity: 0.7,
+              animation: 'nr-shaft 12s ease-in-out -4s infinite',
+            }}
+          />
+        </div>
+        <MoteField region={workRef} layer={MOTES_FAR} fadeTop={nightFadePx} rise={NIGHT_RISE} />
 
         {/* The pinned run: the band, plus the scroll it holds for. */}
         <div ref={runRef} className="relative" style={{ paddingBottom: 'var(--run)' }}>
@@ -1462,14 +1513,13 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             ref={bandRef}
             className={`sticky top-0 flex h-[100svh] flex-col justify-center ${reducedMotion ? 'overflow-x-auto overflow-y-clip' : 'overflow-clip'}`}
             style={{
-              background: STRIP_POOL,
               scrollSnapType: reducedMotion ? 'x mandatory' : undefined,
               // Card width: the design's share of the screen, held short enough that the
               // cards and their text fit the band's height.
               ['--cw' as string]: `min(${narrow ? STRIP.cardWNarrow : STRIP.cardW}, calc((100svh - ${STRIP_TEXT_SPACE}) * 573 / 661))`,
             }}
           >
-            {/* Line art, back to front: dragon (far), bull (as designed), sword (near). */}
+            {/* Beige line art, back to front: dragon (far), bull, sword (near). */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-0">
               <div
                 className="nr-strip-move absolute"
@@ -1499,6 +1549,9 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
               </div>
             </div>
 
+            {/* Mid motes: in front of the art, behind the text and cards. */}
+            <MoteField region={workRef} layer={MOTES_MID} fadeTop={nightFadePx} rise={NIGHT_RISE} />
+
             <div
               ref={register(0)}
               data-reveal-index={0}
@@ -1513,13 +1566,13 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                   fontWeight: 500,
                   letterSpacing: '.04em',
                   textTransform: 'uppercase',
-                  color: INK,
+                  color: NIGHT_TEXT,
                 }}
               >
                 {selectedWork?.heading ?? 'Selected work'}
               </h2>
-              <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${STRIP_RULE} 0 60%, transparent)` }} />
-              <span style={{ fontSize: '10.5px', letterSpacing: '.24em', textTransform: 'uppercase', color: STRIP_LABEL }}>
+              <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${NIGHT_RULE} 0 60%, transparent)` }} />
+              <span style={{ fontSize: '10.5px', letterSpacing: '.24em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
                 {selectedWork?.years ?? '2021 — 2026'}
               </span>
             </div>
@@ -1547,7 +1600,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                     {/* Frame stays an empty placeholder until a card image is set in Sanity */}
                     <div
                       className="relative overflow-hidden"
-                      style={{ aspectRatio: '573 / 661', borderRadius: STRIP.radius, background: STRIP_EMPTY }}
+                      style={{ aspectRatio: '573 / 661', borderRadius: STRIP.radius, ...NIGHT_FRAME }}
                     >
                       {w.image && (
                         <Image
@@ -1562,19 +1615,18 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                     </div>
                     <div className="flex items-baseline justify-between gap-4 pt-[13px]">
                       <span
-                        className="transition-colors duration-300 group-hover:text-[#3A3349]"
+                        className="transition-colors duration-300 group-hover:text-[#C5C8F5]"
                         style={{
                           fontFamily: 'var(--font-sans)',
                           fontWeight: 500,
                           fontSize: 'clamp(20px, 1.9vw, 28px)',
                           letterSpacing: '.05em',
                           textTransform: 'uppercase',
-                          color: INK,
                         }}
                       >
                         {w.title}
                       </span>
-                      <span style={{ fontSize: '10px', letterSpacing: '.2em', textTransform: 'uppercase', color: STRIP_LABEL }}>
+                      <span style={{ fontSize: '10px', letterSpacing: '.2em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
                         {w.cat}
                       </span>
                     </div>
@@ -1592,8 +1644,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
           style={{
             margin: `0 ${STRIP.pad}`,
             paddingBottom: '60px',
-            borderTop: `1px solid ${STRIP_RULE}`,
-            color: STRIP_LABEL,
+            borderTop: `1px solid ${NIGHT_RULE}`,
             ...revealStyle(works.length + 1, 1.1, 22),
           }}
         >
@@ -1606,13 +1657,13 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             style={{ width: 'clamp(78px, 8vw, 104px)' }}
           />
           <div className="flex gap-7">
-            <TransitionLink href="/bio-contact" className="hover:text-[#4D4560]" style={MICRO}>
+            <TransitionLink href="/bio-contact" className="hover:text-[#C5C8F5]" style={MICRO}>
               About
             </TransitionLink>
-            <TransitionLink href="/shop" className="hover:text-[#4D4560]" style={MICRO}>
+            <TransitionLink href="/shop" className="hover:text-[#C5C8F5]" style={MICRO}>
               Shop
             </TransitionLink>
-            <a href="https://lineacruda.com" target="_blank" rel="noopener" className="hover:text-[#4D4560]" style={MICRO}>
+            <a href="https://lineacruda.com" target="_blank" rel="noopener" className="hover:text-[#C5C8F5]" style={MICRO}>
               Tattoos ↗
             </a>
           </div>

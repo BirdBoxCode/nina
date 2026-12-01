@@ -343,7 +343,7 @@ export function MoteField({
     }
 
     const size = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1)
       w = window.innerWidth
       h = window.innerHeight
       canvas.width = Math.round(w * dpr)
