@@ -23,7 +23,6 @@ if (!TINT) throw new Error('PIGMENT.paper not found in lib/palette.ts')
 /* Largest display size at 2560×1440, doubled. `width` or `height` sets the long side. */
 const ART = [
   { name: 'bull', width: 3150 }, // 61.5vw
-  { name: 'sword', height: 2592 }, // 90% of a 1440px band
 ]
 
 const outDir = path.join(root, 'public/images/assets/art')

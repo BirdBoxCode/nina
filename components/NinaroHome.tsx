@@ -83,7 +83,6 @@ const STRIP_TEXT_SPACE = '240px'
    lag, the near one runs ahead, so the planes part as the strip slides. */
 const STRIP_ART = {
   bull: { src: '/images/assets/art/bull.webp', w: 3150, h: 2066, depth: 0.6, opacity: 0.2 },
-  sword: { src: '/images/assets/art/sword.webp', w: 1067, h: 2592, depth: 1.3, opacity: 0.22 },
 }
 /* Wings sinking under the strip: at full cover they keep this much opacity. */
 const SINK_ALPHA = 0.25
@@ -1526,24 +1525,16 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
               ['--cw' as string]: `min(${narrow ? STRIP.cardWNarrow : STRIP.cardW}, calc((100svh - ${STRIP_TEXT_SPACE}) * 573 / 661))`,
             }}
           >
-            {/* Beige line art, back to front: bull (far), sword (near). */}
+            {/* Beige line art behind the cards: the bull. */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-0">
               <div
                 className="nr-strip-move absolute"
-                // Paper: under the right-hand card and the gap beside it.
-                style={{ '--k': STRIP_ART.bull.depth, left: '51.3vw', top: '42.8%', width: narrow ? '110vw' : '61.5vw', willChange: 'transform' } as React.CSSProperties}
+                // Paper: under the right-hand card and the gap beside it. Sized by the band's
+                // height and sat on its bottom edge, so the whole drawing always fits inside it.
+                style={{ '--k': STRIP_ART.bull.depth, left: '51.3vw', bottom: 0, height: '85%', willChange: 'transform' } as React.CSSProperties}
               >
-                <DragArt src={STRIP_ART.bull.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.bull.opacity} hint>
-                  <Image src={STRIP_ART.bull.src} alt="" width={STRIP_ART.bull.w} height={STRIP_ART.bull.h} sizes="(max-width: 900px) 110vw, 62vw" className="block h-auto w-full" draggable={false} />
-                </DragArt>
-              </div>
-              <div
-                className="nr-strip-move absolute top-[5%]"
-                // Starts past the right edge and crosses the screen fastest, mid-run.
-                style={{ '--k': STRIP_ART.sword.depth, left: '112vw', height: '90%', willChange: 'transform' } as React.CSSProperties}
-              >
-                <DragArt src={STRIP_ART.sword.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.sword.opacity} hint className="h-full">
-                  <Image src={STRIP_ART.sword.src} alt="" width={STRIP_ART.sword.w} height={STRIP_ART.sword.h} sizes="(max-width: 900px) 40vh, 37vh" className="block h-full w-auto max-w-none" draggable={false} />
+                <DragArt src={STRIP_ART.bull.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.bull.opacity} hint className="h-full">
+                  <Image src={STRIP_ART.bull.src} alt="" width={STRIP_ART.bull.w} height={STRIP_ART.bull.h} sizes="(max-width: 900px) 110vw, 62vw" className="block h-full w-auto max-w-none" draggable={false} />
                 </DragArt>
               </div>
             </div>
