@@ -82,7 +82,6 @@ const STRIP_TEXT_SPACE = '240px'
 /* Line art depth: share of the track's travel each layer moves (cards are 1). Far layers
    lag, the near one runs ahead, so the planes part as the strip slides. */
 const STRIP_ART = {
-  dragon: { src: '/images/assets/art/dragon.webp', w: 2048, h: 1190, depth: 0.3, opacity: 0.2 },
   bull: { src: '/images/assets/art/bull.webp', w: 3150, h: 2066, depth: 0.6, opacity: 0.2 },
   sword: { src: '/images/assets/art/sword.webp', w: 1067, h: 2592, depth: 1.3, opacity: 0.22 },
 }
@@ -857,7 +856,9 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   // no movement (the strip scrolls sideways on its own).
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const cssStrip = CSS.supports('animation-timeline: scroll()')
+    // Whether the browser runs the slide itself; read back from the track after layout, so a
+    // missing or stale stylesheet falls back to this frame too.
+    let cssStrip = false
 
     let frame = 0
     const apply = () => {
@@ -909,8 +910,13 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
       if (!work || !runEl || !band || !track) return
       const vw = document.documentElement.clientWidth
       const run = still ? 0 : Math.max(0, Math.round(track.offsetWidth - vw))
-      const stickTop = (window.innerHeight - band.offsetHeight) / 2
+      // The band pins centred on the screen. Its wrapper is the band plus the travel: a sticky
+      // box cannot move through its parent's padding, so the height is set explicitly.
+      const stickTop = Math.max(0, Math.round((window.innerHeight - band.offsetHeight) / 2))
+      band.style.top = `${stickTop}px`
+      runEl.style.height = `${band.offsetHeight + run}px`
       const s0 = Math.round(runEl.getBoundingClientRect().top + window.scrollY - stickTop)
+      cssStrip = run > 0 && getComputedStyle(track).animationName === 'nr-strip'
       stripRef.current = { run, s0, s1: s0 + run }
       work.style.setProperty('--run', `${run}px`)
       work.style.setProperty('--s0', `${s0}px`)
@@ -1484,7 +1490,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
       <section
         ref={workRef}
         className="relative z-[21]"
-        style={{ paddingTop: NIGHT_FADE, color: NIGHT_TEXT, '--run': '0px', '--s0': '0px', '--s1': '0px' } as React.CSSProperties}
+        style={{ paddingTop: `calc(${NIGHT_FADE} + clamp(16px, 2vw, 32px))`, color: NIGHT_TEXT, '--run': '0px', '--s0': '0px', '--s1': '0px' } as React.CSSProperties}
       >
         {/* Night ground, fading in from the paper over NIGHT_FADE. */}
         <div ref={groundRef} aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: NIGHT_GROUND }}>
@@ -1495,11 +1501,11 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             className="absolute inset-x-0"
             style={{
               top: `calc(${NIGHT_FADE} * .1)`,
-              height: `calc(${NIGHT_FADE} * 1.2)`,
+              height: `calc(${NIGHT_FADE} * 2)`,
               background:
-                'radial-gradient(ellipse 60% 55% at 50% 72%, rgba(142, 151, 192, .3), transparent 72%), ' +
-                'radial-gradient(ellipse 30% 40% at 22% 78%, rgba(197, 200, 245, .14), transparent 70%), ' +
-                'radial-gradient(ellipse 28% 38% at 80% 76%, rgba(197, 200, 245, .12), transparent 70%)',
+                'radial-gradient(ellipse 60% 33% at 50% 43.2%, rgba(142, 151, 192, .3), transparent 72%), ' +
+                'radial-gradient(ellipse 30% 24% at 22% 46.8%, rgba(197, 200, 245, .14), transparent 70%), ' +
+                'radial-gradient(ellipse 28% 22.8% at 80% 45.6%, rgba(197, 200, 245, .12), transparent 70%)',
               opacity: 0.7,
               animation: 'nr-shaft 12s ease-in-out -4s infinite',
             }}
@@ -1508,27 +1514,20 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         <MoteField region={workRef} layer={MOTES_FAR} fadeTop={nightFadePx} rise={NIGHT_RISE} />
 
         {/* The pinned run: the band, plus the scroll it holds for. */}
-        <div ref={runRef} className="relative" style={{ paddingBottom: 'var(--run)' }}>
+        <div ref={runRef} className="relative">
           <div
             ref={bandRef}
-            className={`sticky top-0 flex h-[100svh] flex-col justify-center ${reducedMotion ? 'overflow-x-auto overflow-y-clip' : 'overflow-clip'}`}
+            className={`sticky top-0 flex flex-col ${reducedMotion ? 'overflow-x-auto overflow-y-clip' : 'overflow-clip'}`}
             style={{
+              paddingBlock: 'clamp(24px, 4vh, 48px)',
               scrollSnapType: reducedMotion ? 'x mandatory' : undefined,
               // Card width: the design's share of the screen, held short enough that the
               // cards and their text fit the band's height.
               ['--cw' as string]: `min(${narrow ? STRIP.cardWNarrow : STRIP.cardW}, calc((100svh - ${STRIP_TEXT_SPACE}) * 573 / 661))`,
             }}
           >
-            {/* Beige line art, back to front: dragon (far), bull, sword (near). */}
+            {/* Beige line art, back to front: bull (far), sword (near). */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <div
-                className="nr-strip-move absolute"
-                style={{ '--k': STRIP_ART.dragon.depth, left: '6vw', top: '9%', width: narrow ? '70vw' : '40vw', willChange: 'transform' } as React.CSSProperties}
-              >
-                <DragArt src={STRIP_ART.dragon.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.dragon.opacity} hint>
-                  <Image src={STRIP_ART.dragon.src} alt="" width={STRIP_ART.dragon.w} height={STRIP_ART.dragon.h} sizes="(max-width: 900px) 70vw, 40vw" className="block h-auto w-full" draggable={false} />
-                </DragArt>
-              </div>
               <div
                 className="nr-strip-move absolute"
                 // Paper: under the right-hand card and the gap beside it.
@@ -1642,7 +1641,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
           data-reveal-index={works.length + 1}
           className="relative flex flex-wrap items-center justify-between gap-6 pt-[26px]"
           style={{
-            margin: `0 ${STRIP.pad}`,
+            margin: `clamp(24px, 3vw, 48px) ${STRIP.pad} 0`,
             paddingBottom: '60px',
             borderTop: `1px solid ${NIGHT_RULE}`,
             ...revealStyle(works.length + 1, 1.1, 22),
