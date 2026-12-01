@@ -159,13 +159,9 @@ const LOAD = {
   wingStagger: 0.1,
   cue: 2.2,
   done: 3.6,
-  name: 1.0,
-  roles: 1.5,
 }
 /* Wings ink in along their lines, once: seconds per strand, and between strands. */
 const WING_DRAW = { duration: 3.2, stagger: 0.16, width: 60 }
-/* After the intro, the name and roles fade in this long after the hand-off. */
-const AFTER_INTRO = 0.2
 
 /* Scroll parallax speeds, relative to the page (1 = moves with it, 0 = holds still). */
 const PARALLAX = {
@@ -877,74 +873,6 @@ function WorkCarousel({
   )
 }
 
-/* --- Hero name and roles --- */
-const NAME_WORDS = [
-  { text: 'NINA', weight: 100 },
-  { text: 'ROSSI', weight: 500 },
-]
-
-const ROLES = ['Creative Artist', 'Tattooist', 'Illustrator']
-
-/* The one entrance the name and roles have: a soft fade of the finished text. */
-const softIn = (startAt: number) => `nr-soft-in 1.2s ease-out ${startAt.toFixed(2)}s both`
-
-/** NINA ROSSI. Fades in once, finished, and then holds still. */
-function HeroName({
-  startAt,
-  rootRef,
-  style,
-}: {
-  startAt: number
-  rootRef: React.RefObject<HTMLHeadingElement | null>
-  style: React.CSSProperties
-}) {
-  return (
-    <h1
-      ref={rootRef}
-      aria-label="Nina Rossi"
-      className="m-0 pointer-events-none whitespace-nowrap"
-      style={{ fontFamily: 'var(--font-sans)', lineHeight: 1, letterSpacing: '.02em', color: INK, ...style }}
-    >
-      <span aria-hidden="true" className="block" style={{ animation: softIn(startAt) }}>
-        {NAME_WORDS.map((w, wi) => (
-          <React.Fragment key={w.text}>
-            {wi > 0 && ' '}
-            <span style={{ fontWeight: w.weight }}>{w.text}</span>
-          </React.Fragment>
-        ))}
-      </span>
-    </h1>
-  )
-}
-
-/** The first role, static. Every role is still read out to screen readers. */
-function HeroRoles({
-  startAt,
-  rootRef,
-  align,
-  style,
-}: {
-  startAt: number
-  rootRef: React.RefObject<HTMLParagraphElement | null>
-  align: 'end' | 'center'
-  style: React.CSSProperties
-}) {
-  return (
-    <p
-      ref={rootRef}
-      className="relative m-0 grid pointer-events-none"
-      // top: the word boxes' descender padding sits below the text; shift by half of it so
-      // the phrase centres on the same line as the name.
-      style={{ fontFamily: 'var(--font-sans)', lineHeight: 1, letterSpacing: '.01em', color: MUTED, justifyItems: align, top: '.07em', ...style }}
-    >
-      <span className="sr-only">{ROLES.join(', ')}</span>
-      <span aria-hidden="true" className="whitespace-nowrap" style={{ paddingBottom: '.14em', animation: softIn(startAt) }}>
-        {ROLES[0]}
-      </span>
-    </p>
-  )
-}
-
 export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | null }) {
   // Sanity cards (up to six) fill the design's slots in order; with none published, the placeholder set.
   const cards = selectedWork?.cards ?? []
@@ -1007,8 +935,6 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const playIntro = useIntroOnce()
   const [heroGo, setHeroGo] = useState(!playIntro)
   const openHero = useCallback(() => setHeroGo(true), [])
-  const nameRef = useRef<HTMLHeadingElement | null>(null)
-  const rolesRef = useRef<HTMLParagraphElement | null>(null)
   // Play opens on the wordmark only (Play sits inside it); leaving closes it after
   // PLAY_LINGER, cancelled if the cursor comes back in time.
   const playTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1565,67 +1491,6 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                 />
               </div>
             </div>
-            </div>
-
-            {/* Name and roles — out of flow, so logoRef's box (read by the collision
-                measure) is unchanged. Desktop: under each wing, level with the crest's
-                foot, name aligned to the left wing tip and roles to the right. Narrow:
-                stacked, name above the crest and roles below the wordmark. */}
-            <div
-              className="absolute"
-              style={
-                narrow
-                  ? { left: '50%', bottom: 'calc(100% + clamp(18px, 5vw, 32px))', transform: 'translateX(-50%)' }
-                  : {
-                      right: WING_GAP,
-                      top: `calc(${LOGO_W} * 1.114)`,
-                      width: `calc(${LOGO_W} * 1.75)`,
-                      paddingLeft: `calc(${LOGO_W} * 0.04)`,
-                      transform: 'translateY(-50%)',
-                      textAlign: 'left',
-                      translate: depth(DEPTH.wings),
-                      transition: DEPTH_EASE,
-                    }
-              }
-            >
-              <HeroName
-                startAt={playIntro ? AFTER_INTRO : loadDelay + LOAD.name}
-                rootRef={nameRef}
-                style={{
-                  fontSize: narrow ? 'clamp(26px, 7.5vw, 40px)' : `calc(${LOGO_W} * 0.2)`,
-                  textAlign: narrow ? 'center' : 'left',
-                  opacity: menuOpen ? 0.15 : 1,
-                  transition: 'opacity .5s ease',
-                }}
-              />
-            </div>
-            <div
-              className="absolute"
-              style={
-                narrow
-                  ? { left: '50%', top: 'calc(100% + clamp(14px, 4vw, 26px))', transform: 'translateX(-50%)' }
-                  : {
-                      left: WING_GAP,
-                      top: `calc(${LOGO_W} * 1.114)`,
-                      width: `calc(${LOGO_W} * 1.75)`,
-                      paddingRight: `calc(${LOGO_W} * 0.1)`,
-                      transform: 'translateY(-50%)',
-                      translate: depth(DEPTH.wings),
-                      transition: DEPTH_EASE,
-                    }
-              }
-            >
-              <HeroRoles
-                startAt={playIntro ? AFTER_INTRO : loadDelay + LOAD.roles}
-                rootRef={rolesRef}
-                align={narrow ? 'center' : 'end'}
-                style={{
-                  fontSize: narrow ? 'clamp(18px, 5.2vw, 26px)' : `calc(${LOGO_W} * 0.21)`,
-                  fontWeight: narrow ? 400 : 100,
-                  opacity: menuOpen ? 0.15 : 1,
-                  transition: 'opacity .5s ease',
-                }}
-              />
             </div>
           </div>
 
