@@ -1,16 +1,15 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import type { SelectedWork } from '@/lib/sanity/queries'
 import { animate, motion, useDragControls, useMotionValue } from 'framer-motion'
 import { TransitionLink, useTransitionCovered, REVEAL_CLEAR_DELAY } from '@/components/PageTransition'
 import { NavBand, NavCrest, NAV_TRANSITION, navBarPad, navIconWidth, useScrolled } from '@/components/SideNav'
-import { INK_RGB, PALETTE, PIGMENT, PLANES } from '@/lib/palette'
+import { INK_RGB, PALETTE } from '@/lib/palette'
 import { HomeIntro, useIntroOnce, type IntroLayout } from '@/components/HomeIntro'
 import { InkArt } from '@/components/InkArt'
 import { FlowerIcon, FlowerStrip } from '@/components/FlowerIcon'
-import { Glint, MoteField, NightAir, type MoteLayer, type MoteRise } from '@/components/NightAtmosphere'
 
 /* Cursor depth on the hero. Each layer shifts by its depth in px at the viewport edge:
    positive follows the cursor (near), negative runs against it (far). Uses the standalone
@@ -35,76 +34,34 @@ const DIMMED = PALETTE.inkFaint
 const RULE = PALETTE.rule
 const ACCENT = PALETTE.ink
 
-/* Dusk section: Selected work sits on night violet, faded in from the paper so the hero's
-   wings sink behind it. Light text and beige line art on top. */
-const NIGHT_TEXT = PALETTE.paperLight
-const NIGHT_LABEL = PIGMENT.lavenderMist
-const NIGHT_RULE = 'rgba(197, 200, 245, .22)'
-/* How far the paper takes to turn to night at the top of the section. */
-const NIGHT_FADE = 'clamp(220px, 38vh, 420px)'
-/* The fade follows a smootherstep curve sampled finely: a few straight segments left
-   visible creases (bands) where each one met the next. */
-const NIGHT_GROUND = `linear-gradient(to bottom, ${Array.from({ length: 25 }, (_, i) => {
-  const t = i / 24
-  const a = t * t * t * (t * (t * 6 - 15) + 10)
-  return `rgba(47, 46, 69, ${a.toFixed(3)}) calc(${NIGHT_FADE} * ${t.toFixed(4)})`
-}).join(', ')})`
-/* Glass over the night: the far wings, dragon and sword blur as they pass behind it. */
-const GLASS: React.CSSProperties = {
-  backdropFilter: 'blur(16px) saturate(1.15)',
-  WebkitBackdropFilter: 'blur(16px) saturate(1.15)',
+/* Selected work: a pinned strip (Paper, "horizontal scroll bottom"). A cool lavender-grey
+   ground with a lime wash at its top edge and a periwinkle pool in the band's lower left.
+   Line art in paperLight, the hero's paper a step lighter, so it stays visible on the grey. */
+/* Ground tone, down the whole section. */
+const STRIP_TONE = 'linear-gradient(to bottom, #A6AAB3, #A3A7B4 50%, #A0A5B6)'
+/* Lime wash: #EAFFB2 at 76% at the top edge, gone 219px down at 1728 wide. */
+const STRIP_LIME = 'linear-gradient(to bottom, rgba(234, 255, 178, .757), rgba(234, 255, 178, 0))'
+const STRIP_LIME_H = '12.67vw'
+/* Periwinkle pool, lower left of the band. */
+const STRIP_POOL = 'radial-gradient(ellipse 50% 60% at 0% 100%, rgba(141, 148, 192, .85), rgba(141, 148, 192, 0) 70%)'
+/* Small labels and links on the grey: plum ink deepened to 5:1 (INK alone is 3.7:1). */
+const STRIP_LABEL = '#3A3349'
+const STRIP_RULE = 'rgba(58, 51, 73, .25)'
+/* Card frames before a Sanity image is set: a pale paper wash. */
+const STRIP_EMPTY = 'rgba(246, 243, 236, .35)'
+/* Design proportions at 1728 wide: 573×661 cards, 98px gaps, 89px row padding. */
+const STRIP = { cardW: '33.16vw', cardWNarrow: '72vw', gap: '5.67vw', pad: '5.15vw', inset: '10px', radius: '8px' }
+/* Room the band keeps for the heading and captions around the cards. */
+const STRIP_TEXT_SPACE = '240px'
+/* Line art depth: share of the track's travel each layer moves (cards are 1). Far layers
+   lag, the near one runs ahead, so the planes part as the strip slides. */
+const STRIP_ART = {
+  dragon: { src: '/images/assets/art/dragon.webp', w: 2048, h: 1190, depth: 0.3, opacity: 0.4 },
+  bull: { src: '/images/assets/art/bull.webp', w: 3150, h: 2066, depth: 0.6, opacity: 0.9 },
+  sword: { src: '/images/assets/art/sword.webp', w: 1067, h: 2592, depth: 1.3, opacity: 0.6 },
 }
-/* Card frames: frameNight (#3B3A55) as tinted glass, with a faint lit top edge. */
-const GLASS_FRAME: React.CSSProperties = {
-  ...GLASS,
-  background: 'rgba(59, 58, 85, .45)',
-  // Lit top edge and rim, plus a soft drop shadow so the cards lift off the night.
-  boxShadow:
-    'inset 0 1px 0 rgba(246, 243, 236, .08), inset 0 0 0 1px rgba(197, 200, 245, .07), 0 26px 50px -20px rgba(20, 19, 34, .6)',
-}
-/* Behind text: borderless glass, feathered at the edges so no pane shows. */
-const GLASS_HAZE: React.CSSProperties = {
-  ...GLASS,
-  WebkitMaskImage: 'radial-gradient(closest-side, #000 55%, transparent)',
-  maskImage: 'radial-gradient(closest-side, #000 55%, transparent)',
-}
-/* NIGHT_FADE in px, for the canvas motes. */
-const nightFadePx = () => Math.min(420, Math.max(220, window.innerHeight * 0.38))
-
-/* Glowing motes in three depth planes on the night.
-   Further back: smaller, dimmer, slower on scroll. The near plane is large, soft and out
-   of focus, and passes over the cards faster than the page. Colours: lavenderMist and
-   sageMist. */
-const MOTE_COLORS = ['197, 200, 245', '197, 200, 245', '203, 204, 188']
-const MOTES_FAR: MoteLayer = {
-  count: 22, narrowCount: 10, size: [7, 14], alpha: [0.35, 0.75], rise: [4, 9],
-  sway: 8, parallax: 0.15, soft: 0.35, colors: MOTE_COLORS, glow: true, flare: 0.5,
-}
-const MOTES_MID: MoteLayer = {
-  count: 12, narrowCount: 6, size: [11, 22], alpha: [0.5, 1], rise: [8, 16],
-  sway: 14, parallax: 0.45, soft: 0.1, colors: MOTE_COLORS, glow: true, flare: 1,
-}
-const MOTES_NEAR: MoteLayer = {
-  count: 5, narrowCount: 0, size: [22, 40], alpha: [0.08, 0.16], rise: [12, 22],
-  sway: 24, parallax: 1.35, soft: 1, colors: ['197, 200, 245'], glow: true,
-}
-/* Far and mid motes rise on out of the night into the paper above as soft periwinkle-
-   violet haze (no core), thinning out within 200px past the visible edge: a hint of
-   what's below. */
-const NIGHT_RISE: MoteRise = { above: 200, color: '120, 125, 178', alpha: 0.9 }
-
-/* Far wings on scroll: they rise at this share of the hero scroll (slow, so they settle
-   just above the middle of the screen) and recede to FAR_RECEDE scale as they do. */
-const FAR_DRIFT = 0.12
-const FAR_RECEDE = 0.92
-/* Far wings: two copies that swap across the night's fade edge, --nt px down the screen. */
-const FAR_EDGE = [`calc(var(--nt) + ${NIGHT_FADE} * .35)`, `calc(var(--nt) + ${NIGHT_FADE} * .8)`]
-const FAR_TONES = [
-  { color: INK, alpha: PLANES.far.alpha, mask: `linear-gradient(to bottom, #000 ${FAR_EDGE[0]}, transparent ${FAR_EDGE[1]})` },
-  { color: PAPER, alpha: 0.1, mask: `linear-gradient(to bottom, transparent ${FAR_EDGE[0]}, #000 ${FAR_EDGE[1]})` },
-]
-/* Wings sinking under the night: at full cover they keep this much opacity and blur this many px. */
-const SINK = { alpha: 0.25, blur: 9 }
+/* Wings sinking under the strip: at full cover they keep this much opacity. */
+const SINK_ALPHA = 0.25
 
 /* --- Assets. Paths confirmed against /public by checksum against the handoff set. --- */
 const ART = {
@@ -177,8 +134,6 @@ const AFTER_INTRO = 0.2
 const PARALLAX = {
   logo: 1.12,
   wings: 0.6,
-  dragon: 0.6,
-  sword: 0.2,
 }
 const MENU_STAGGER = 70
 
@@ -230,7 +185,6 @@ function DragArt({
   returnAfter,
   onHot,
   className,
-  glint,
   children,
 }: {
   /** The art's image, read for the line-only hit test. */
@@ -250,8 +204,6 @@ function DragArt({
   returnAfter?: number
   onHot?: (hot: boolean) => void
   className?: string
-  /** A light layer over the art that travels with it but is not dimmed by `opacity`. */
-  glint?: React.ReactNode
   children: React.ReactNode
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
@@ -461,23 +413,14 @@ function DragArt({
           x,
           y,
           rotate,
-          // With a glint the art's own wrapper takes the opacity, so the light stays bright.
-          opacity: glint || opacity === undefined ? undefined : artOpacity,
+          opacity: opacity === undefined ? undefined : artOpacity,
           transition: 'opacity .4s ease',
-          position: glint ? 'relative' : undefined,
           pointerEvents: lifted ? 'auto' : 'none',
           cursor: lifted ? (held ? 'grabbing' : 'grab') : undefined,
           touchAction: 'none',
         }}
       >
-        {glint ? (
-          <>
-            <div style={{ height: '100%', opacity: artOpacity, transition: 'opacity .4s ease' }}>{children}</div>
-            {glint}
-          </>
-        ) : (
-          children
-        )}
+        {children}
       </motion.div>
     </>
   )
@@ -497,15 +440,14 @@ const CATS = [
 /**
  * Selected work. Titles are placeholders from the design — swap for real project
  * names once the featured set comes from the project data source.
- * `span` carries only the >=900px design spans; below that cards stack 1-up then 2-up.
  */
 const WORKS = [
-  { title: 'Uroboro', cat: 'Murals', href: '/walls', span: 'min-[900px]:col-span-7', ratio: '4 / 3', mt: undefined, delay: 0 },
-  { title: 'Notte Chiara', cat: 'Paintings', href: '/paintings', span: 'min-[900px]:col-span-5', ratio: '3 / 4', mt: 'clamp(0px, 6vw, 92px)', delay: 80 },
-  { title: 'Drago', cat: 'Illustration', href: '/illustration', span: 'min-[900px]:col-span-4', ratio: '1 / 1', mt: undefined, delay: 0 },
-  { title: 'Soglia', cat: 'Installations', href: '/installations', span: 'min-[900px]:col-span-8', ratio: '16 / 9', mt: 'clamp(0px, 4vw, 58px)', delay: 80 },
-  { title: 'Scena Viva', cat: 'Stage design', href: '/stage-design', span: 'min-[900px]:col-start-2 min-[900px]:col-span-5', ratio: '5 / 4', mt: 'clamp(0px, 3vw, 40px)', delay: 0 },
-  { title: 'Do Your Own', cat: 'Workshops', href: '/workshops', span: 'min-[900px]:col-span-4', ratio: '3 / 4', mt: 'clamp(0px, 9vw, 150px)', delay: 80 },
+  { title: 'Uroboro', cat: 'Murals', href: '/walls' },
+  { title: 'Notte Chiara', cat: 'Paintings', href: '/paintings' },
+  { title: 'Drago', cat: 'Illustration', href: '/illustration' },
+  { title: 'Soglia', cat: 'Installations', href: '/installations' },
+  { title: 'Scena Viva', cat: 'Stage design', href: '/stage-design' },
+  { title: 'Do Your Own', cat: 'Workshops', href: '/workshops' },
 ]
 
 /**
@@ -695,15 +637,24 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   // Parallax layers, moved directly from a scroll frame (no re-render per frame).
   const logoParRef = useRef<HTMLDivElement | null>(null)
   const wingsParRef = useRef<HTMLDivElement | null>(null)
-  const farRef = useRef<HTMLDivElement | null>(null)
-  const groundRef = useRef<HTMLDivElement | null>(null)
   const workRef = useRef<HTMLElement | null>(null)
-  const dragonRef = useRef<HTMLDivElement | null>(null)
-  const swordRef = useRef<HTMLDivElement | null>(null)
-  // The thrown weapons, for the motes to answer. Refs are stable, so this list is too.
-  const weapons = useMemo(() => [dragonRef, swordRef], [])
-  // Clip layer for the work-section art; also the bounds the art can be thrown within.
-  const artLayerRef = useRef<HTMLDivElement | null>(null)
+  // Selected work strip: the pinned run, the sticky band, and the sliding track. The band
+  // is also the bounds the line art can be thrown within.
+  const runRef = useRef<HTMLDivElement | null>(null)
+  const bandRef = useRef<HTMLDivElement | null>(null)
+  const trackRef = useRef<HTMLDivElement | null>(null)
+  // The strip's travel (px) and the scroll offsets where it starts and ends, from measure().
+  const stripRef = useRef({ run: 0, s0: 0, s1: 0 })
+  // Keyboard: a focused card is brought on screen by scrolling the page to the point in the
+  // run where it sits centred (the track only moves with the page scroll).
+  const focusCard = useCallback((i: number) => {
+    const { run, s0 } = stripRef.current
+    const card = trackRef.current?.children[i] as HTMLElement | undefined
+    if (!run || !card) return
+    const vw = document.documentElement.clientWidth
+    const p = Math.min(1, Math.max(0, (card.offsetLeft + card.offsetWidth / 2 - vw / 2) / run))
+    window.scrollTo({ top: s0 + p * run, behavior: 'instant' })
+  }, [])
   // Mouse/trackpad only: on touch a drag would fight the page scroll.
   const [canDrag, setCanDrag] = useState(false)
   // The Tattoo flower blooms while its link is hovered or focused.
@@ -748,8 +699,6 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const scrolled = useScrolled()
   // The hero's own logo covers the crest's job until most of the hero has scrolled away.
   const pastHero = useScrolled(() => window.innerHeight * 0.75)
-  // The bar turns to night once the dusk section's faded-in ground is under it.
-  const overNight = useScrolled(() => (workRef.current?.offsetTop ?? Infinity) + window.innerHeight * 0.3)
 
   // Below ~900px the scattered menu stacks into a centred column (same stagger).
   useEffect(() => {
@@ -801,10 +750,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
       // Past the hero the depth layers settle back to rest.
       const nx = away ? 0 : (px / vw) * 2 - 1
       const ny = away ? 0 : (py / vh) * 2 - 1
-      for (const el of [heroRef.current, farRef.current]) {
-        el?.style.setProperty('--nr-dx', nx.toFixed(3))
-        el?.style.setProperty('--nr-dy', ny.toFixed(3))
-      }
+      heroRef.current?.style.setProperty('--nr-dx', nx.toFixed(3))
+      heroRef.current?.style.setProperty('--nr-dy', ny.toFixed(3))
     }
     const onMove = (e: PointerEvent) => {
       px = e.clientX
@@ -875,20 +822,18 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
     return () => mq.removeEventListener('change', sync)
   }, [])
 
-  // Scroll parallax. Each layer's speed is relative to the page: 1 moves with it, 0 holds
-  // still on screen. Transforms are written straight to the nodes once per frame.
-  // Reduced motion skips the movement but still tracks the night's edge for the far
-  // wings' colour, which is not motion.
+  // Scroll: the hero's parallax and the wings sinking under the strip, written once per
+  // frame. The strip's track and line art move on the scroll itself where scroll timelines
+  // exist (.nr-strip-move); elsewhere this frame moves them too. Reduced motion: no pin and
+  // no movement (the strip scrolls sideways on its own).
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    // The dragon and sword are moved by the browser on the scroll itself where scroll
-    // timelines exist (see .nr-scroll-par); per-frame JS lags the scroll by a frame, and
-    // at the sword's speed that showed as a stutter. Elsewhere they stay on this path.
-    const cssPar = CSS.supports('animation-timeline: scroll()')
+    const cssStrip = CSS.supports('animation-timeline: scroll()')
 
     let frame = 0
     const apply = () => {
       frame = 0
+      if (still) return
       const vh = window.innerHeight
       // Phones get a gentler hero separation.
       const soft = window.innerWidth < 900 ? 0.6 : 1
@@ -896,84 +841,68 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         if (el) el.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`
       }
 
-      const top = workRef.current?.getBoundingClientRect().top
-      const far = farRef.current
-      // The night's top edge, in px down the screen: the far wings turn beige below it.
-      far?.style.setProperty('--nt', `${(top ?? vh * 2).toFixed(1)}px`)
-      if (still) return
-
       // Hero: only while it is on screen.
       const hy = Math.min(window.scrollY, vh * 1.2)
       set(logoParRef.current, -hy * (PARALLAX.logo - 1) * soft)
       set(wingsParRef.current, hy * (1 - PARALLAX.wings) * soft)
-      // Far plane: fixed to the screen, so it rises by its share of the hero scroll
-      // (gentler on phones), shrinking slightly as if it recedes, then holds.
-      far?.style.setProperty('--ey', `${(-hy * FAR_DRIFT * soft).toFixed(1)}px`)
-      far?.style.setProperty('--es', (1 - (1 - FAR_RECEDE) * (hy / (vh * 1.2))).toFixed(4))
 
-      if (top === undefined) return
-      // The night's haze and shafts lag by shares of this.
-      groundRef.current?.style.setProperty('--ny', `${top.toFixed(1)}px`)
-
-      // Wings sink under the dusk section: as its ground rises past the middle of the
-      // screen they fade and go out of focus, like something seen through deep water.
-      const cover = Math.min(1, Math.max(0, (vh * 0.85 - top) / (vh * 0.55)))
-      const sink = cover * cover * (3 - 2 * cover)
-      const obscure = (el: HTMLElement | null, alpha: number) => {
-        if (!el) return
-        el.style.opacity = (1 - (1 - alpha) * sink).toFixed(3)
-        el.style.filter = sink > 0.005 ? `blur(${(sink * SINK.blur).toFixed(2)}px)` : ''
+      // Wings sink under the strip: as it rises past the middle of the screen they fade.
+      const top = workRef.current?.getBoundingClientRect().top
+      if (top !== undefined && wingsParRef.current) {
+        const cover = Math.min(1, Math.max(0, (vh * 0.85 - top) / (vh * 0.55)))
+        const sink = cover * cover * (3 - 2 * cover)
+        wingsParRef.current.style.opacity = (1 - (1 - SINK_ALPHA) * sink).toFixed(3)
       }
-      obscure(wingsParRef.current, SINK.alpha)
 
-      // Selected work. A layer at speed s lags the page by (1 - s) of the distance
-      // scrolled past its anchor: both are anchored to the section entering at the
-      // bottom, so they only drift down and never rise past the section's top edge.
-      if (!cssPar) {
-        set(dragonRef.current, (1 - PARALLAX.dragon) * (vh - top))
-        set(swordRef.current, (1 - PARALLAX.sword) * (vh - top))
+      // No scroll timelines: slide the track and its art from here.
+      const { run, s0 } = stripRef.current
+      if (!cssStrip && run > 0) {
+        const p = Math.min(1, Math.max(0, (window.scrollY - s0) / run))
+        bandRef.current?.querySelectorAll<HTMLElement>('.nr-strip-move').forEach((el) => {
+          const k = parseFloat(el.style.getPropertyValue('--k')) || 1
+          el.style.transform = `translate3d(${(-run * k * p).toFixed(1)}px, 0, 0)`
+        })
       }
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply)
     }
 
-    // Scroll-timeline path: the same offset, (1 - s) * (vh - top), is linear in scrollY,
-    // so it is set once as its values at the top (--p0) and bottom (--p1) of the page.
-    // Only layout changes (resize, content height) need it measured again.
+    // The strip's travel is the track's overflow past the screen; it pins while the page
+    // scrolls that far. Only layout changes (resize, fonts, cards) need it measured again.
     const measure = () => {
       const work = workRef.current
-      if (!work) return
-      const vh = window.innerHeight
-      const anchor = work.getBoundingClientRect().top + window.scrollY
-      const max = Math.max(0, document.documentElement.scrollHeight - vh)
-      const pairs: [HTMLElement | null, number][] = [
-        [dragonRef.current, PARALLAX.dragon],
-        [swordRef.current, PARALLAX.sword],
-      ]
-      for (const [el, speed] of pairs) {
-        if (!el) continue
-        const k = 1 - speed
-        el.style.setProperty('--p0', `${(k * (vh - anchor)).toFixed(1)}px`)
-        el.style.setProperty('--p1', `${(k * (vh - anchor + max)).toFixed(1)}px`)
-      }
+      const runEl = runRef.current
+      const band = bandRef.current
+      const track = trackRef.current
+      if (!work || !runEl || !band || !track) return
+      const vw = document.documentElement.clientWidth
+      const run = still ? 0 : Math.max(0, Math.round(track.offsetWidth - vw))
+      const stickTop = (window.innerHeight - band.offsetHeight) / 2
+      const s0 = Math.round(runEl.getBoundingClientRect().top + window.scrollY - stickTop)
+      stripRef.current = { run, s0, s1: s0 + run }
+      work.style.setProperty('--run', `${run}px`)
+      work.style.setProperty('--s0', `${s0}px`)
+      work.style.setProperty('--s1', `${s0 + run}px`)
+      schedule()
     }
-    const layout = cssPar && !still ? new ResizeObserver(() => measure()) : null
-    if (layout) {
+    const layout = new ResizeObserver(() => measure())
+    layout.observe(document.body)
+    if (trackRef.current) layout.observe(trackRef.current)
+    const onResize = () => {
       measure()
-      layout.observe(document.body)
-      window.addEventListener('resize', measure)
+      schedule()
     }
 
+    measure()
     apply()
     window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
+    window.addEventListener('resize', onResize)
     return () => {
       cancelAnimationFrame(frame)
-      layout?.disconnect()
-      window.removeEventListener('resize', measure)
+      layout.disconnect()
       window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
+      window.removeEventListener('resize', onResize)
     }
   }, [])
 
@@ -1100,7 +1029,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
 
   return (
     <div
-      className="nr-home relative min-h-screen overflow-x-hidden font-sans font-normal"
+      className="nr-home relative min-h-screen overflow-x-clip font-sans font-normal"
       style={{ background: PAPER, color: INK }}
     >
       {/* Grain — page level, above everything but the cursor and page transition */}
@@ -1144,7 +1073,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             transition: `padding-top ${NAV_TRANSITION}, ${DEPTH_EASE}`,
           }}
         >
-          <NavBand show={scrolled} dark={overNight} />
+          <NavBand show={scrolled} />
           <NavCrest compact show={pastHero && !menuOpen} />
           <button
             ref={menuBtnRef}
@@ -1185,8 +1114,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                 fontFamily: 'var(--font-display)',
                 fontWeight: 600,
                 fontSize: '18px',
-                color: overNight ? NIGHT_LABEL : MUTED,
-                transition: `color ${NAV_TRANSITION}`,
+                color: MUTED,
               }}
             >
               Tattoo
@@ -1517,257 +1445,158 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
 
       </section>
 
-      {/* ===== Far plane ===== A large, faint echo of the wings behind the whole page. Fixed to
-          the screen: it drifts up with the hero (--ey), then holds while the page passes over
-          it. Two copies swap at the night section's edge (--nt): plum ink on the paper, beige
-          on the night. It sits over the night ground and under the art and the cards, whose
-          glass blurs it as it passes behind them. */}
-      <div
-        ref={farRef}
-        aria-hidden="true"
-        data-hold={heroGo ? undefined : ''}
-        className="pointer-events-none fixed inset-0 z-[22] overflow-hidden"
-        style={{ '--nt': '200vh', '--ey': '0px', '--es': '1' } as React.CSSProperties}
-      >
-        {FAR_TONES.map((tone) => (
-          <div
-            key={tone.color}
-            className="absolute inset-0"
-            style={{ WebkitMaskImage: tone.mask, maskImage: tone.mask }}
-          >
-            <div className="absolute inset-0" style={{ transform: 'translate3d(0, var(--ey), 0) scale(var(--es))' }}>
-              <div
-                className="absolute left-1/2 top-1/2 flex items-center"
-                style={{
-                  gap: `calc(${LOGO_W} * 0.9)`,
-                  transform: 'translate(-50%, -30%)',
-                  translate: depth(PLANES.far.cursor),
-                  transition: DEPTH_EASE,
-                  color: tone.color,
-                }}
-              >
-                {[SVG.wingLeft, SVG.wingRight].map((w, i) => (
-                  <div
-                    key={w.src}
-                    className="shrink-0"
-                    style={{
-                      width: `calc(${LOGO_W} * 3.4)`,
-                      opacity: menuOpen ? tone.alpha * 0.5 : tone.alpha,
-                      transform: `translateY(${i ? 14 : 4}%) rotate(${i ? -7 : 7}deg)`,
-                      // Out of focus, as a far layer should be. Static, so it rasterises once.
-                      filter: 'blur(1.4px)',
-                      transition: 'opacity .8s ease',
-                    }}
-                  >
-                    <div style={{ animation: `nr-ink-bloom 3.2s cubic-bezier(.33,1,.68,1) ${at(LOAD.wings + 0.9)} both` }}>
-                      <InkArt src={w.src} ratio={w.ratio} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* ===== Selected work ===== */}
+      {/* ===== Selected work ===== A pinned strip (Paper, "horizontal scroll bottom"): the band
+          holds still while the page scrolls the cards sideways past it, and the line art
+          behind them slides at its own depths. Reduced motion: no pin, the strip scrolls
+          sideways on its own. Over the hero (z-21), so the wings sink behind it. */}
       <section
         ref={workRef}
-        // No stacking context of its own: its layers interleave with the page's fixed far
-        // wings (z-22). Back to front: night ground 21 (over the hero's wings and logo at
-        // 20, so they sink behind it), far wings 22, art 23, content 24 — all under the
-        // menu labels (25), the top bar (30) and the grain (60).
-        // Top padding: the night fade first, then the design's own top space.
-        className="relative mx-auto max-w-[1500px]"
-        style={{
-          padding: `calc(${NIGHT_FADE} + clamp(40px, 5vw, 80px)) clamp(22px, 5vw, 84px) 130px`,
-          color: NIGHT_TEXT,
-        }}
+        className="relative z-[21]"
+        style={{ background: STRIP_TONE, '--run': '0px', '--s0': '0px', '--s1': '0px' } as React.CSSProperties}
       >
-        {/* Night ground — full-bleed, fading in from the paper over NIGHT_FADE. */}
-        <div
-          ref={groundRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 bottom-0 left-1/2 z-[21] w-screen -translate-x-1/2"
-          style={{ background: NIGHT_GROUND }}
-        >
-          <NightAir fade={NIGHT_FADE} />
-          {/* Source glow: a soft periwinkle light along the night's top edge, slowly
-              swelling, so the motes rising out of it look lit from below. */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0" style={{ height: STRIP_LIME_H, background: STRIP_LIME }} />
+
+        {/* The pinned run: the band, plus the scroll it holds for. */}
+        <div ref={runRef} className="relative" style={{ paddingBottom: 'var(--run)' }}>
           <div
-            className="absolute inset-x-0"
+            ref={bandRef}
+            className={`sticky top-0 flex h-[100svh] flex-col justify-center ${reducedMotion ? 'overflow-x-auto overflow-y-clip' : 'overflow-clip'}`}
             style={{
-              top: `calc(${NIGHT_FADE} * .1)`,
-              height: `calc(${NIGHT_FADE} * 1.2)`,
-              background:
-                'radial-gradient(ellipse 60% 55% at 50% 72%, rgba(142, 151, 192, .3), transparent 72%), ' +
-                'radial-gradient(ellipse 30% 40% at 22% 78%, rgba(197, 200, 245, .14), transparent 70%), ' +
-                'radial-gradient(ellipse 28% 38% at 80% 76%, rgba(197, 200, 245, .12), transparent 70%)',
-              opacity: 0.7,
-              animation: 'nr-shaft 12s ease-in-out -4s infinite',
-            }}
-          />
-        </div>
-        <MoteField
-          region={workRef}
-          layer={MOTES_FAR}
-          fadeTop={nightFadePx}
-          repel={weapons}
-          repelStrength={0.5}
-          rise={NIGHT_RISE}
-          className="z-[21]"
-        />
-
-        {/* Background illustrations — full-bleed past the section's max width, clipped to
-            its height, each drifting at its own speed (see the parallax effect). */}
-        <div
-          ref={artLayerRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 bottom-0 left-1/2 z-[23] w-screen -translate-x-1/2 overflow-hidden"
-          // Soft top edge: the beige art surfaces as the night comes in, instead of a hard cut.
-          style={{
-            WebkitMaskImage: `linear-gradient(to bottom, transparent calc(${NIGHT_FADE} * .3), #000 ${NIGHT_FADE})`,
-            maskImage: `linear-gradient(to bottom, transparent calc(${NIGHT_FADE} * .3), #000 ${NIGHT_FADE})`,
-          }}
-        >
-          <div
-            ref={dragonRef}
-            className="nr-scroll-par absolute"
-            style={{ top: 'clamp(40px, 6vw, 110px)', left: '-4vw', width: '40vw', willChange: 'transform' }}
-          >
-            {/* Drag sits inside the parallax node: the scroll effect writes that node's
-                transform directly, so the two offsets add instead of overwriting. */}
-            <DragArt src={SVG.dragon.src} bounds={artLayerRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={0.2}
-              hint
-              glint={<Glint src={SVG.dragon.src} period={11} delay={3} />}
-            >
-              <InkArt src={SVG.dragon.src} ratio={SVG.dragon.ratio} style={{ color: PAPER }} />
-            </DragArt>
-          </div>
-          <div
-            ref={swordRef}
-            className="nr-scroll-par absolute top-0"
-            style={{ right: '-4vw', height: narrow ? '60vh' : '90vh', willChange: 'transform' }}
-          >
-            <DragArt
-              src={SVG.sword.src}
-              bounds={artLayerRef}
-              bounce="viewport"
-              enabled={canDrag}
-              calm={reducedMotion}
-              opacity={0.22}
-              hint
-              className="h-full"
-              glint={<Glint src={SVG.sword.src} period={14} delay={8.5} />}
-            >
-              <InkArt src={SVG.sword.src} ratio={SVG.sword.ratio} fit="height" style={{ color: PAPER }} />
-            </DragArt>
-          </div>
-        </div>
-
-        <MoteField
-          region={workRef}
-          layer={MOTES_MID}
-          fadeTop={nightFadePx}
-          repel={weapons}
-          rise={NIGHT_RISE}
-          className="z-[23]"
-        />
-
-        <div
-          ref={register(0)}
-          data-reveal-index={0}
-          className="relative z-[24] flex items-baseline gap-[18px]"
-          style={{ marginBottom: 'clamp(38px, 5vw, 70px)', ...revealStyle(0, 1.1, 22) }}
-        >
-          {/* Glass behind the text: whatever passes behind blurs, as through frosted glass */}
-          <span aria-hidden="true" className="pointer-events-none absolute -inset-x-8 -inset-y-6 -z-10" style={GLASS_HAZE} />
-          <h2
-            className="m-0"
-            style={{
-              fontFamily: 'var(--font-sans)',
-              fontSize: 'clamp(32px, 3.4vw, 46px)',
-              fontWeight: 500,
-              letterSpacing: '.04em',
-              textTransform: 'uppercase',
-              color: NIGHT_TEXT,
+              background: STRIP_POOL,
+              scrollSnapType: reducedMotion ? 'x mandatory' : undefined,
+              // Card width: the design's share of the screen, held short enough that the
+              // cards and their text fit the band's height.
+              ['--cw' as string]: `min(${narrow ? STRIP.cardWNarrow : STRIP.cardW}, calc((100svh - ${STRIP_TEXT_SPACE}) * 573 / 661))`,
             }}
           >
-            {selectedWork?.heading ?? 'Selected work'}
-          </h2>
-          <span
-            className="flex-1 h-px"
-            style={{ background: `linear-gradient(to right, ${NIGHT_RULE} 0 60%, transparent)` }}
-          />
-          <span style={{ fontSize: '10.5px', letterSpacing: '.24em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
-            {selectedWork?.years ?? '2021 — 2026'}
-          </span>
-        </div>
-
-        <div
-          className="relative z-[24] grid grid-cols-12"
-          style={{ gap: 'clamp(20px, 3vw, 56px) clamp(20px, 2.6vw, 44px)' }}
-        >
-          {works.map((w, i) => (
-            <div
-              key={i}
-              ref={register(i + 1)}
-              data-reveal-index={i + 1}
-              className={`col-span-12 min-[640px]:col-span-6 ${w.span}`}
-              style={{ marginTop: w.mt, ...revealStyle(i + 1, 1.2, 30, w.delay) }}
-            >
-              <TransitionLink href={w.href} className="group block">
-                {/* Frame stays an empty placeholder until a card image is set in Sanity */}
-                <div
-                  className="relative overflow-hidden"
-                  style={{ aspectRatio: w.ratio, ...GLASS_FRAME }}
-                >
-                  {w.image && (
-                    <Image
-                      src={w.image}
-                      alt={w.title}
-                      fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 900px) 50vw, 60vw"
-                      className="object-cover"
-                      style={{ objectPosition: w.objectPosition }}
-                    />
-                  )}
-                </div>
-                <div className="relative flex items-baseline justify-between gap-4 pt-[13px]">
-                  <span aria-hidden="true" className="pointer-events-none absolute -inset-x-6 -bottom-4 top-0 -z-10" style={GLASS_HAZE} />
-                  <span
-                    className="transition-colors duration-300 group-hover:text-[#C5C8F5]"
-                    style={{
-                      fontFamily: 'var(--font-sans)',
-                      fontWeight: 500,
-                      fontSize: '28px',
-                      letterSpacing: '.05em',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    {w.title}
-                  </span>
-                  <span style={{ fontSize: '10px', letterSpacing: '.2em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
-                    {w.cat}
-                  </span>
-                </div>
-              </TransitionLink>
+            {/* Line art, back to front: dragon (far), bull (as designed), sword (near). */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+              <div
+                className="nr-strip-move absolute"
+                style={{ '--k': STRIP_ART.dragon.depth, left: '6vw', top: '9%', width: narrow ? '70vw' : '40vw', willChange: 'transform' } as React.CSSProperties}
+              >
+                <DragArt src={STRIP_ART.dragon.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.dragon.opacity} hint>
+                  <Image src={STRIP_ART.dragon.src} alt="" width={STRIP_ART.dragon.w} height={STRIP_ART.dragon.h} sizes="(max-width: 900px) 70vw, 40vw" className="block h-auto w-full" draggable={false} />
+                </DragArt>
+              </div>
+              <div
+                className="nr-strip-move absolute"
+                // Paper: under the right-hand card and the gap beside it.
+                style={{ '--k': STRIP_ART.bull.depth, left: '51.3vw', top: '42.8%', width: narrow ? '110vw' : '61.5vw', willChange: 'transform' } as React.CSSProperties}
+              >
+                <DragArt src={STRIP_ART.bull.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.bull.opacity} hint>
+                  <Image src={STRIP_ART.bull.src} alt="" width={STRIP_ART.bull.w} height={STRIP_ART.bull.h} sizes="(max-width: 900px) 110vw, 62vw" className="block h-auto w-full" draggable={false} />
+                </DragArt>
+              </div>
+              <div
+                className="nr-strip-move absolute top-[5%]"
+                // Starts past the right edge and crosses the screen fastest, mid-run.
+                style={{ '--k': STRIP_ART.sword.depth, left: '112vw', height: '90%', willChange: 'transform' } as React.CSSProperties}
+              >
+                <DragArt src={STRIP_ART.sword.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.sword.opacity} hint className="h-full">
+                  <Image src={STRIP_ART.sword.src} alt="" width={STRIP_ART.sword.w} height={STRIP_ART.sword.h} sizes="(max-width: 900px) 40vh, 37vh" className="block h-full w-auto max-w-none" draggable={false} />
+                </DragArt>
+              </div>
             </div>
-          ))}
+
+            <div
+              ref={register(0)}
+              data-reveal-index={0}
+              className="relative flex items-baseline gap-[18px]"
+              style={{ padding: `0 ${STRIP.pad}`, marginBottom: 'clamp(22px, 3vh, 40px)', ...revealStyle(0, 1.1, 22) }}
+            >
+              <h2
+                className="m-0"
+                style={{
+                  fontFamily: 'var(--font-sans)',
+                  fontSize: 'clamp(32px, 3.4vw, 46px)',
+                  fontWeight: 500,
+                  letterSpacing: '.04em',
+                  textTransform: 'uppercase',
+                  color: INK,
+                }}
+              >
+                {selectedWork?.heading ?? 'Selected work'}
+              </h2>
+              <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${STRIP_RULE} 0 60%, transparent)` }} />
+              <span style={{ fontSize: '10.5px', letterSpacing: '.24em', textTransform: 'uppercase', color: STRIP_LABEL }}>
+                {selectedWork?.years ?? '2021 — 2026'}
+              </span>
+            </div>
+
+            {/* The track: the design's row, wider than the screen. */}
+            <div
+              ref={trackRef}
+              className="nr-strip-move relative flex w-max"
+              style={{
+                '--k': 1,
+                gap: STRIP.gap,
+                padding: `0 ${STRIP.pad}`,
+                willChange: reducedMotion ? undefined : 'transform',
+              } as React.CSSProperties}
+            >
+              {works.map((w, i) => (
+                <div
+                  key={i}
+                  ref={register(i + 1)}
+                  data-reveal-index={i + 1}
+                  className="shrink-0"
+                  style={{ width: 'var(--cw)', scrollSnapAlign: reducedMotion ? 'start' : undefined, scrollMarginLeft: STRIP.pad, ...revealStyle(i + 1, 1.2, 30, i ? 80 : 0) }}
+                >
+                  <TransitionLink href={w.href} className="group block" onFocus={() => focusCard(i)}>
+                    {/* Frame stays an empty placeholder until a card image is set in Sanity */}
+                    <div
+                      className="relative overflow-hidden"
+                      style={{ aspectRatio: '573 / 661', borderRadius: STRIP.radius, background: STRIP_EMPTY }}
+                    >
+                      {w.image && (
+                        <Image
+                          src={w.image}
+                          alt={w.title}
+                          fill
+                          sizes="(max-width: 900px) 72vw, 34vw"
+                          className="object-cover"
+                          style={{ objectPosition: w.objectPosition }}
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-baseline justify-between gap-4 pt-[13px]">
+                      <span
+                        className="transition-colors duration-300 group-hover:text-[#3A3349]"
+                        style={{
+                          fontFamily: 'var(--font-sans)',
+                          fontWeight: 500,
+                          fontSize: 'clamp(20px, 1.9vw, 28px)',
+                          letterSpacing: '.05em',
+                          textTransform: 'uppercase',
+                          color: INK,
+                        }}
+                      >
+                        {w.title}
+                      </span>
+                      <span style={{ fontSize: '10px', letterSpacing: '.2em', textTransform: 'uppercase', color: STRIP_LABEL }}>
+                        {w.cat}
+                      </span>
+                    </div>
+                  </TransitionLink>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
         <div
           ref={register(works.length + 1)}
           data-reveal-index={works.length + 1}
-          className="relative z-[24] flex flex-wrap items-center justify-between gap-6 pt-[26px]"
+          className="relative flex flex-wrap items-center justify-between gap-6 pt-[26px]"
           style={{
-            marginTop: 'clamp(70px, 9vw, 140px)',
-            borderTop: `1px solid ${NIGHT_RULE}`,
+            margin: `0 ${STRIP.pad}`,
+            paddingBottom: '60px',
+            borderTop: `1px solid ${STRIP_RULE}`,
+            color: STRIP_LABEL,
             ...revealStyle(works.length + 1, 1.1, 22),
           }}
         >
-          {/* Glass behind the text: whatever passes behind blurs, as through frosted glass */}
-          <span aria-hidden="true" className="pointer-events-none absolute -inset-x-8 -inset-y-6 -z-10" style={GLASS_HAZE} />
           <Image
             src={ART.ninaro}
             alt="NINARÒ"
@@ -1777,33 +1606,17 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             style={{ width: 'clamp(78px, 8vw, 104px)' }}
           />
           <div className="flex gap-7">
-            <TransitionLink href="/bio-contact" className="hover:text-[#C5C8F5]" style={MICRO}>
+            <TransitionLink href="/bio-contact" className="hover:text-[#4D4560]" style={MICRO}>
               About
             </TransitionLink>
-            <TransitionLink href="/shop" className="hover:text-[#C5C8F5]" style={MICRO}>
+            <TransitionLink href="/shop" className="hover:text-[#4D4560]" style={MICRO}>
               Shop
             </TransitionLink>
-            <a
-              href="https://lineacruda.com"
-              target="_blank"
-              rel="noopener"
-              className="hover:text-[#C5C8F5]"
-              style={MICRO}
-            >
+            <a href="https://lineacruda.com" target="_blank" rel="noopener" className="hover:text-[#4D4560]" style={MICRO}>
               Tattoos ↗
             </a>
           </div>
         </div>
-
-        {/* Near plane: large out-of-focus motes in front of the cards */}
-        <MoteField
-          region={workRef}
-          layer={MOTES_NEAR}
-          fadeTop={nightFadePx}
-          repel={weapons}
-          repelStrength={0.5}
-          className="z-[24]"
-        />
       </section>
     </div>
   )

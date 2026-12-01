@@ -132,28 +132,21 @@
 }
 /* Glint: a light band crosses the art in the first part of the cycle, then rests. The
    band slides by transform under a fixed mask of the art, so nothing is redrawn. */
-@keyframes nr-glint {
-  0%        { transform: translateX(-100%); }
-  16%, 100% { transform: translateX(100%); }
-}
-
-/* Scroll parallax run by the browser on the scroll itself, so it can never lag a frame
-   behind it. The JS sets --p0 and --p1 (the offsets at the top and bottom of the page)
-   on layout changes only; browsers without scroll timelines keep the JS per-frame path. */
-@keyframes nr-par {
-  from { transform: translate3d(0, var(--p0, 0px), 0); }
-  to   { transform: translate3d(0, var(--p1, 0px), 0); }
+/* Selected work strip (NinaroHome): the track and its line art slide sideways while the
+   band is pinned, run by the browser on the scroll itself so they never lag it. The JS
+   sets --run (the travel) and --s0/--s1 (where the pin starts and ends) on layout changes
+   only; each layer's --k is its share of the travel. Browsers without scroll timelines
+   take the JS per-frame path. */
+@keyframes nr-strip {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(calc(var(--run, 0px) * var(--k, 1) * -1), 0, 0); }
 }
 @supports (animation-timeline: scroll()) {
-  .nr-home .nr-scroll-par {
-    animation: nr-par linear both;
+  .nr-home .nr-strip-move {
+    animation: nr-strip linear both;
     animation-timeline: scroll(root block);
+    animation-range: var(--s0, 0px) var(--s1, 0px);
   }
-}
-
-@keyframes nr-ink-bloom {
-  from { opacity: 0; }
-  to   { opacity: 1; }
 }
 /* Flower icons (components/FlowerIcon.tsx): a barely-there breath about the centre. */
 @keyframes nr-flower-breathe {
