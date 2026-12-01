@@ -3,7 +3,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import type { SelectedWork } from '@/lib/sanity/queries'
-import { animate, motion, useDragControls, useMotionValue } from 'framer-motion'
+import {
+  animate,
+  motion,
+  useDragControls,
+  useMotionValue,
+  useScroll,
+  useSpring,
+  useTransform,
+  useVelocity,
+} from 'framer-motion'
 import { TransitionLink, useTransitionCovered, REVEAL_CLEAR_DELAY } from '@/components/PageTransition'
 import { NavBand, NavCrest, NAV_TRANSITION, navBarPad, navIconWidth, useScrolled } from '@/components/SideNav'
 import { INK_RGB, PALETTE, PIGMENT } from '@/lib/palette'
@@ -75,15 +84,14 @@ const MOTES_MID: MoteLayer = {
    violet haze (no core), thinning out within 200px past the visible edge. */
 const NIGHT_RISE: MoteRise = { above: 200, color: '120, 125, 178', alpha: 0.9 }
 
-/* Strip proportions at 1728 wide: 573×661 cards, 98px gaps, 89px row padding. */
-const STRIP = { cardW: '33.16vw', cardWNarrow: '72vw', gap: '5.67vw', pad: '5.15vw', radius: '8px' }
-/* Room the band keeps for the heading and captions around the cards. */
-const STRIP_TEXT_SPACE = '240px'
-/* Line art depth: share of the track's travel each layer moves (cards are 1). Far layers
-   lag, the near one runs ahead, so the planes part as the strip slides. */
-const STRIP_ART = {
-  bull: { src: '/images/assets/art/bull.webp', w: 3150, h: 2066, depth: 0.6, opacity: 0.2 },
-}
+/* Selected work carousel: the subpages' (components/ArtGallery.tsx) top row, one row of
+   large centred cards that steps left and right and loops. Same timing and easing. */
+const CAROUSEL = { stepS: 0.8, reducedS: 0.25, ease: 'cubic-bezier(.45,.05,.2,1)', dragStep: 50, skewMax: 4 }
+/* The subpages' button paper and ink. */
+const CAROUSEL_BTN_INK = '#2E3352'
+/* The bull, in the section's bottom-right corner behind the cards. It drifts this far
+   across the whole row of works, gliding with the cards' step. */
+const BULL = { src: '/images/assets/art/bull.webp', w: 3150, h: 2066, opacity: 0.2, drift: '4vw' }
 /* Wings sinking under the strip: at full cover they keep this much opacity. */
 const SINK_ALPHA = 0.25
 
@@ -558,6 +566,264 @@ function useReveal() {
   return { register, revealStyle }
 }
 
+/* --- Selected work carousel --- */
+
+type WorkCard = { title: string; cat: string; href: string; image?: string; objectPosition?: string }
+
+/**
+ * The subpages' carousel top row (components/ArtGallery.tsx), on the night: one large
+ * centred card with its neighbours peeking in, stepped by the Previous / Next buttons,
+ * the dots, a drag or swipe, a sideways trackpad scroll or the arrow keys. Cards are
+ * rendered three times over so the row loops; the index folds back unseen once a glide
+ * settles. A peeking card centres on click; the centred one opens its page.
+ */
+function WorkCarousel({
+  works,
+  reduced,
+  onStep,
+  label,
+}: {
+  works: WorkCard[]
+  reduced: boolean
+  /** The current work (0..n-1), for the art that drifts with the row. */
+  onStep: (i: number) => void
+  label: string
+}) {
+  const n = works.length
+  const [index, setIndex] = useState(0)
+  const [instant, setInstant] = useState(false)
+  const [drag, setDrag] = useState(0)
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const ref = useRef<HTMLElement | null>(null)
+
+  // Scroll-speed tilt, as on the subpages.
+  const { scrollY } = useScroll()
+  const velocity = useVelocity(scrollY)
+  const smooth = useSpring(velocity, { stiffness: 320, damping: 55 })
+  const skew = useTransform(smooth, [-2400, 0, 2400], [CAROUSEL.skewMax, 0, -CAROUSEL.skewMax], { clamp: true })
+
+  // Arriving via the wipe, the page mounts hidden: hold the rise-in until it clears.
+  const covered = useTransitionCovered()
+  const [entryDelay] = useState(() => (covered ? REVEAL_CLEAR_DELAY : 0.1))
+
+  const current = ((index % n) + n) % n
+  useEffect(() => {
+    onStep(current)
+  }, [current, onStep])
+
+  const go = useCallback(
+    (delta: number) => {
+      if (!delta) return
+      // Never run more than one lap out of the middle copy, however fast the clicks.
+      setIndex((i) => (i + delta < -n + 1 || i + delta > 2 * n - 2 ? i : i + delta))
+    },
+    [n],
+  )
+
+  // Once a glide has finished, fold the index back into range with transitions off.
+  useEffect(() => {
+    if (index >= 0 && index < n) return
+    if (settleTimer.current) clearTimeout(settleTimer.current)
+    settleTimer.current = setTimeout(() => {
+      setInstant(true)
+      setIndex((i) => ((i % n) + n) % n)
+      requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)))
+    }, (reduced ? CAROUSEL.reducedS : CAROUSEL.stepS) * 1000 + 30)
+    return () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current)
+    }
+  }, [index, n, reduced])
+
+  // Sideways trackpad scroll: one step per gesture. Native, so it can claim the event.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let locked = false
+    let unlock: ReturnType<typeof setTimeout> | null = null
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      e.preventDefault()
+      if (unlock) clearTimeout(unlock)
+      unlock = setTimeout(() => (locked = false), 260)
+      if (locked || Math.abs(e.deltaX) < 12) return
+      locked = true
+      go(e.deltaX > 0 ? 1 : -1)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      if (unlock) clearTimeout(unlock)
+    }
+  }, [go])
+
+  // Drag / swipe. `touch-action: pan-y` leaves vertical page scrolling to the browser.
+  const dragState = useRef<{ x: number; t: number; id: number } | null>(null)
+  const dragged = useRef(false)
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    dragState.current = { x: e.clientX, t: performance.now(), id: e.pointerId }
+    dragged.current = false
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const st = dragState.current
+    if (!st || st.id !== e.pointerId) return
+    const dx = e.clientX - st.x
+    if (!dragged.current && Math.abs(dx) > 6) {
+      dragged.current = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    if (dragged.current) setDrag(dx)
+  }
+  const onPointerEnd = (e: React.PointerEvent) => {
+    const st = dragState.current
+    if (!st || st.id !== e.pointerId) return
+    dragState.current = null
+    if (!dragged.current) return
+    const dx = e.clientX - st.x
+    const speed = Math.abs(dx) / Math.max(1, performance.now() - st.t)
+    setDrag(0)
+    if (Math.abs(dx) > CAROUSEL.dragStep || speed > 0.5) go(dx < 0 ? 1 : -1)
+    setTimeout(() => (dragged.current = false), 0)
+  }
+  // A drag never counts as a click; a peeking card centres instead of opening.
+  const pick = (offset: number, e: React.MouseEvent) => {
+    if (dragged.current || offset !== 0) {
+      e.preventDefault()
+      if (!dragged.current) go(offset)
+    }
+  }
+
+  const at = n + index
+  const tripled = [...works, ...works, ...works]
+  const duration = instant || drag !== 0 ? 0 : reduced ? CAROUSEL.reducedS : CAROUSEL.stepS
+
+  return (
+    <section
+      ref={ref}
+      aria-roledescription="carousel"
+      aria-label={label}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') go(1)
+        else if (e.key === 'ArrowLeft') go(-1)
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      className="group/carousel relative w-full select-none overflow-x-clip outline-none [touch-action:pan-y] [--g:clamp(14px,1.7vw,24px)] [--tw:min(64vw,1000px)] max-md:[--tw:86vw]"
+    >
+      <div className="relative [--cw:var(--tw)]">
+        {/* Rise-in on first view, carrying the scroll lean, then settle. */}
+        <motion.div
+          initial={reduced ? false : { opacity: 0, y: 110, skewY: -CAROUSEL.skewMax }}
+          whileInView={{ opacity: 1, y: 0, skewY: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1], delay: entryDelay }}
+        >
+          <motion.div style={{ skewY: reduced ? 0 : skew }}>
+            <div
+              className="flex"
+              style={{
+                gap: 'var(--g)',
+                paddingLeft: 'calc(50% - var(--tw) / 2)',
+                transform: `translate3d(calc(${-at} * (var(--cw) + var(--g)) + ${drag.toFixed(1)}px), 0, 0)`,
+                transition: duration ? `transform ${duration}s ${CAROUSEL.ease}` : 'none',
+                willChange: 'transform',
+              }}
+            >
+              {tripled.map((w, r) => (
+                <div
+                  key={r}
+                  className="shrink-0"
+                  style={{ width: 'var(--cw)' }}
+                  // Off-screen cards stay out of the tab order; the peeking neighbours stay live.
+                  inert={Math.abs(r - at) > 1}
+                >
+                  <TransitionLink href={w.href} className="group block" draggable={false} onClick={(e) => pick(r - at, e)}>
+                    <div className="relative aspect-[4/5] w-full overflow-hidden md:aspect-[16/9]" style={NIGHT_FRAME}>
+                      {w.image && (
+                        <>
+                          <Image
+                            src={w.image}
+                            alt={w.title}
+                            fill
+                            draggable={false}
+                            sizes="(max-width: 768px) 86vw, 1000px"
+                            className="object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.04]"
+                            style={{ objectPosition: w.objectPosition }}
+                          />
+                          <div className="absolute inset-0 bg-black/0 transition-colors duration-500 group-hover:bg-black/10" />
+                        </>
+                      )}
+                    </div>
+                    <div className="mt-4 flex items-baseline justify-between">
+                      <h3 className="m-0 text-[11px] font-normal uppercase tracking-[0.28em]" style={{ color: NIGHT_TEXT }}>
+                        {w.title}
+                      </h3>
+                      <span className="text-[10px] uppercase tracking-[0.22em]" style={{ color: NIGHT_LABEL }}>
+                        {w.cat}
+                      </span>
+                    </div>
+                  </TransitionLink>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        </motion.div>
+
+        {/* Previous / next: desktop, shown while the carousel is hovered or focused. */}
+        {[-1, 1].map((dir) => (
+          <button
+            key={dir}
+            type="button"
+            aria-label={dir < 0 ? 'Previous' : 'Next'}
+            onClick={() => go(dir)}
+            className={
+              'absolute top-[calc(min(64vw,1000px)*9/32)] z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full ' +
+              'opacity-0 transition-opacity duration-300 group-hover/carousel:opacity-100 focus-visible:opacity-100 md:flex ' +
+              (dir < 0 ? 'left-[calc(50%_-_min(32vw,500px)_-_22px)]' : 'right-[calc(50%_-_min(32vw,500px)_-_22px)]')
+            }
+            style={{ background: 'rgba(239, 235, 226, .9)', color: CAROUSEL_BTN_INK, boxShadow: '0 2px 14px rgba(20, 19, 34, .3)' }}
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path
+                d={dir < 0 ? 'M9 2 4 7l5 5' : 'M5 2l5 5-5 5'}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        ))}
+      </div>
+
+      {/* Dots: the current one stretches into a pill. */}
+      <div className="mt-10 flex items-center justify-center gap-2.5">
+        {works.map((_, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-label={`Go to work ${i + 1}`}
+            aria-current={i === current ? 'true' : undefined}
+            onClick={() => {
+              // The short way round the loop.
+              let d = i - current
+              if (d > n / 2) d -= n
+              if (d < -n / 2) d += n
+              go(d)
+            }}
+            className="h-2 rounded-full transition-all duration-500"
+            style={{ width: i === current ? 26 : 8, background: NIGHT_TEXT, opacity: i === current ? 0.85 : 0.25 }}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 /* --- Hero name and roles --- */
 const NAME_WORDS = [
   { text: 'NINA', weight: 100 },
@@ -662,24 +928,11 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const logoParRef = useRef<HTMLDivElement | null>(null)
   const wingsParRef = useRef<HTMLDivElement | null>(null)
   const workRef = useRef<HTMLElement | null>(null)
-  // Selected work strip: the pinned run, the sticky band, and the sliding track. The band
-  // is also the bounds the line art can be thrown within.
+  // Selected work: the night ground (for the haze's --ny), the art layer (the bounds the
+  // bull can be thrown within), and the carousel's current work (the bull drifts with it).
   const groundRef = useRef<HTMLDivElement | null>(null)
-  const runRef = useRef<HTMLDivElement | null>(null)
-  const bandRef = useRef<HTMLDivElement | null>(null)
-  const trackRef = useRef<HTMLDivElement | null>(null)
-  // The strip's travel (px) and the scroll offsets where it starts and ends, from measure().
-  const stripRef = useRef({ run: 0, s0: 0, s1: 0 })
-  // Keyboard: a focused card is brought on screen by scrolling the page to the point in the
-  // run where it sits centred (the track only moves with the page scroll).
-  const focusCard = useCallback((i: number) => {
-    const { run, s0 } = stripRef.current
-    const card = trackRef.current?.children[i] as HTMLElement | undefined
-    if (!run || !card) return
-    const vw = document.documentElement.clientWidth
-    const p = Math.min(1, Math.max(0, (card.offsetLeft + card.offsetWidth / 2 - vw / 2) / run))
-    window.scrollTo({ top: s0 + p * run, behavior: 'instant' })
-  }, [])
+  const artLayerRef = useRef<HTMLDivElement | null>(null)
+  const [workStep, setWorkStep] = useState(0)
   // Mouse/trackpad only: on touch a drag would fight the page scroll.
   const [canDrag, setCanDrag] = useState(false)
   // The Tattoo flower blooms while its link is hovered or focused.
@@ -849,15 +1102,10 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
     return () => mq.removeEventListener('change', sync)
   }, [])
 
-  // Scroll: the hero's parallax and the wings sinking under the strip, written once per
-  // frame. The strip's track and line art move on the scroll itself where scroll timelines
-  // exist (.nr-strip-move); elsewhere this frame moves them too. Reduced motion: no pin and
-  // no movement (the strip scrolls sideways on its own).
+  // Scroll: the hero's parallax and the wings sinking under Selected work, written once
+  // per frame. Reduced motion: no movement.
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    // Whether the browser runs the slide itself; read back from the track after layout, so a
-    // missing or stale stylesheet falls back to this frame too.
-    let cssStrip = false
 
     let frame = 0
     const apply = () => {
@@ -884,59 +1132,18 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         const sink = cover * cover * (3 - 2 * cover)
         wingsParRef.current.style.opacity = (1 - (1 - SINK_ALPHA) * sink).toFixed(3)
       }
-
-      // No scroll timelines: slide the track and its art from here.
-      const { run, s0 } = stripRef.current
-      if (!cssStrip && run > 0) {
-        const p = Math.min(1, Math.max(0, (window.scrollY - s0) / run))
-        bandRef.current?.querySelectorAll<HTMLElement>('.nr-strip-move').forEach((el) => {
-          const k = parseFloat(el.style.getPropertyValue('--k')) || 1
-          el.style.transform = `translate3d(${(-run * k * p).toFixed(1)}px, 0, 0)`
-        })
-      }
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply)
     }
 
-    // The strip's travel is the track's overflow past the screen; it pins while the page
-    // scrolls that far. Only layout changes (resize, fonts, cards) need it measured again.
-    const measure = () => {
-      const work = workRef.current
-      const runEl = runRef.current
-      const band = bandRef.current
-      const track = trackRef.current
-      if (!work || !runEl || !band || !track) return
-      const vw = document.documentElement.clientWidth
-      const run = still ? 0 : Math.max(0, Math.round(track.offsetWidth - vw))
-      // The band pins centred on the screen. Its wrapper is the band plus the travel: a sticky
-      // box cannot move through its parent's padding, so the height is set explicitly.
-      const stickTop = Math.max(0, Math.round((window.innerHeight - band.offsetHeight) / 2))
-      band.style.top = `${stickTop}px`
-      runEl.style.height = `${band.offsetHeight + run}px`
-      const s0 = Math.round(runEl.getBoundingClientRect().top + window.scrollY - stickTop)
-      cssStrip = run > 0 && getComputedStyle(track).animationName === 'nr-strip'
-      stripRef.current = { run, s0, s1: s0 + run }
-      work.style.setProperty('--run', `${run}px`)
-      work.style.setProperty('--s0', `${s0}px`)
-      work.style.setProperty('--s1', `${s0 + run}px`)
-      schedule()
-    }
-    const layout = new ResizeObserver(() => measure())
-    layout.observe(document.body)
-    if (trackRef.current) layout.observe(trackRef.current)
-    const onResize = () => {
-      measure()
-      schedule()
-    }
+    const onResize = () => schedule()
 
-    measure()
     apply()
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', onResize)
     return () => {
       cancelAnimationFrame(frame)
-      layout.disconnect()
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', onResize)
     }
@@ -1482,14 +1689,13 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
 
       </section>
 
-      {/* ===== Selected work ===== A pinned strip (Paper, "horizontal scroll bottom"): the band
-          holds still while the page scrolls the cards sideways past it, and the line art
-          behind them slides at its own depths. Reduced motion: no pin, the strip scrolls
-          sideways on its own. Over the hero (z-21), so the wings sink behind it. */}
+      {/* ===== Selected work ===== On night violet faded in from the paper, so the hero's
+          wings sink behind it. The works step left and right in the subpages' carousel; the
+          bull rests in the bottom-right corner behind them. Over the hero (z-21). */}
       <section
         ref={workRef}
         className="relative z-[21]"
-        style={{ paddingTop: `calc(${NIGHT_FADE} + clamp(16px, 2vw, 32px))`, color: NIGHT_TEXT, '--run': '0px', '--s0': '0px', '--s1': '0px' } as React.CSSProperties}
+        style={{ paddingTop: `calc(${NIGHT_FADE} + clamp(40px, 5vw, 80px))`, color: NIGHT_TEXT }}
       >
         {/* Night ground, fading in from the paper over NIGHT_FADE. */}
         <div ref={groundRef} aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: NIGHT_GROUND }}>
@@ -1512,127 +1718,61 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         </div>
         <MoteField region={workRef} layer={MOTES_FAR} fadeTop={nightFadePx} rise={NIGHT_RISE} />
 
-        {/* The pinned run: the band, plus the scroll it holds for. */}
-        <div ref={runRef} className="relative">
+        {/* Beige bull, bottom-right, behind the cards. */}
+        <div ref={artLayerRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-clip">
           <div
-            ref={bandRef}
-            className={`sticky top-0 flex flex-col ${reducedMotion ? 'overflow-x-auto overflow-y-clip' : 'overflow-clip'}`}
+            className="absolute bottom-0"
             style={{
-              paddingBlock: 'clamp(24px, 4vh, 48px)',
-              scrollSnapType: reducedMotion ? 'x mandatory' : undefined,
-              // Card width: the design's share of the screen, held short enough that the
-              // cards and their text fit the band's height.
-              ['--cw' as string]: `min(${narrow ? STRIP.cardWNarrow : STRIP.cardW}, calc((100svh - ${STRIP_TEXT_SPACE}) * 573 / 661))`,
+              right: '-2vw',
+              width: narrow ? '80vw' : '42vw',
+              transform: reducedMotion
+                ? undefined
+                : `translate3d(calc(${BULL.drift} * ${(-workStep / Math.max(1, works.length - 1)).toFixed(3)}), 0, 0)`,
+              transition: `transform ${CAROUSEL.stepS}s ${CAROUSEL.ease}`,
+              willChange: 'transform',
             }}
           >
-            {/* Beige line art behind the cards: the bull. */}
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <div
-                className="nr-strip-move absolute"
-                // Paper: under the right-hand card and the gap beside it. Sized by the band's
-                // height and sat on its bottom edge, so the whole drawing always fits inside it.
-                style={{ '--k': STRIP_ART.bull.depth, left: '51.3vw', bottom: 0, height: '85%', willChange: 'transform' } as React.CSSProperties}
-              >
-                <DragArt src={STRIP_ART.bull.src} bounds={bandRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={STRIP_ART.bull.opacity} hint className="h-full">
-                  <Image src={STRIP_ART.bull.src} alt="" width={STRIP_ART.bull.w} height={STRIP_ART.bull.h} sizes="(max-width: 900px) 110vw, 62vw" className="block h-full w-auto max-w-none" draggable={false} />
-                </DragArt>
-              </div>
-            </div>
-
-            {/* Mid motes: in front of the art, behind the text and cards. */}
-            <MoteField region={workRef} layer={MOTES_MID} fadeTop={nightFadePx} rise={NIGHT_RISE} />
-
-            <div
-              ref={register(0)}
-              data-reveal-index={0}
-              className="relative flex items-baseline gap-[18px]"
-              style={{ padding: `0 ${STRIP.pad}`, marginBottom: 'clamp(22px, 3vh, 40px)', ...revealStyle(0, 1.1, 22) }}
-            >
-              <h2
-                className="m-0"
-                style={{
-                  fontFamily: 'var(--font-sans)',
-                  fontSize: 'clamp(32px, 3.4vw, 46px)',
-                  fontWeight: 500,
-                  letterSpacing: '.04em',
-                  textTransform: 'uppercase',
-                  color: NIGHT_TEXT,
-                }}
-              >
-                {selectedWork?.heading ?? 'Selected work'}
-              </h2>
-              <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${NIGHT_RULE} 0 60%, transparent)` }} />
-              <span style={{ fontSize: '10.5px', letterSpacing: '.24em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
-                {selectedWork?.years ?? '2021 — 2026'}
-              </span>
-            </div>
-
-            {/* The track: the design's row, wider than the screen. */}
-            <div
-              ref={trackRef}
-              className="nr-strip-move relative flex w-max"
-              style={{
-                '--k': 1,
-                gap: STRIP.gap,
-                padding: `0 ${STRIP.pad}`,
-                willChange: reducedMotion ? undefined : 'transform',
-              } as React.CSSProperties}
-            >
-              {works.map((w, i) => (
-                <div
-                  key={i}
-                  ref={register(i + 1)}
-                  data-reveal-index={i + 1}
-                  className="shrink-0"
-                  style={{ width: 'var(--cw)', scrollSnapAlign: reducedMotion ? 'start' : undefined, scrollMarginLeft: STRIP.pad, ...revealStyle(i + 1, 1.2, 30, i ? 80 : 0) }}
-                >
-                  <TransitionLink href={w.href} className="group block" onFocus={() => focusCard(i)}>
-                    {/* Frame stays an empty placeholder until a card image is set in Sanity */}
-                    <div
-                      className="relative overflow-hidden"
-                      style={{ aspectRatio: '573 / 661', borderRadius: STRIP.radius, ...NIGHT_FRAME }}
-                    >
-                      {w.image && (
-                        <Image
-                          src={w.image}
-                          alt={w.title}
-                          fill
-                          sizes="(max-width: 900px) 72vw, 34vw"
-                          className="object-cover"
-                          style={{ objectPosition: w.objectPosition }}
-                        />
-                      )}
-                    </div>
-                    <div className="flex items-baseline justify-between gap-4 pt-[13px]">
-                      <span
-                        className="transition-colors duration-300 group-hover:text-[#C5C8F5]"
-                        style={{
-                          fontFamily: 'var(--font-sans)',
-                          fontWeight: 500,
-                          fontSize: 'clamp(20px, 1.9vw, 28px)',
-                          letterSpacing: '.05em',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        {w.title}
-                      </span>
-                      <span style={{ fontSize: '10px', letterSpacing: '.2em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
-                        {w.cat}
-                      </span>
-                    </div>
-                  </TransitionLink>
-                </div>
-              ))}
-            </div>
+            <DragArt src={BULL.src} bounds={artLayerRef} bounce="viewport" enabled={canDrag} calm={reducedMotion} opacity={BULL.opacity} hint>
+              <Image src={BULL.src} alt="" width={BULL.w} height={BULL.h} sizes="(max-width: 900px) 80vw, 42vw" className="block h-auto w-full" draggable={false} />
+            </DragArt>
           </div>
         </div>
+
+        <MoteField region={workRef} layer={MOTES_MID} fadeTop={nightFadePx} rise={NIGHT_RISE} />
+
+        <div
+          ref={register(0)}
+          data-reveal-index={0}
+          className="relative mx-auto flex max-w-[1500px] items-baseline gap-[18px]"
+          style={{ padding: '0 clamp(22px, 5vw, 84px)', marginBottom: 'clamp(38px, 5vw, 70px)', ...revealStyle(0, 1.1, 22) }}
+        >
+          <h2
+            className="m-0"
+            style={{
+              fontFamily: 'var(--font-sans)',
+              fontSize: 'clamp(32px, 3.4vw, 46px)',
+              fontWeight: 500,
+              letterSpacing: '.04em',
+              textTransform: 'uppercase',
+              color: NIGHT_TEXT,
+            }}
+          >
+            {selectedWork?.heading ?? 'Selected work'}
+          </h2>
+          <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${NIGHT_RULE} 0 60%, transparent)` }} />
+          <span style={{ fontSize: '10.5px', letterSpacing: '.24em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
+            {selectedWork?.years ?? '2021 — 2026'}
+          </span>
+        </div>
+
+        <WorkCarousel works={works} reduced={reducedMotion} onStep={setWorkStep} label={selectedWork?.heading ?? 'Selected work'} />
 
         <div
           ref={register(works.length + 1)}
           data-reveal-index={works.length + 1}
-          className="relative flex flex-wrap items-center justify-between gap-6 pt-[26px]"
+          className="relative mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-6 pt-[26px]"
           style={{
-            margin: `clamp(24px, 3vw, 48px) ${STRIP.pad} 0`,
+            margin: 'clamp(60px, 8vw, 120px) clamp(22px, 5vw, 84px) 0',
             paddingBottom: '60px',
             borderTop: `1px solid ${NIGHT_RULE}`,
             ...revealStyle(works.length + 1, 1.1, 22),
