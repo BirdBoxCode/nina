@@ -576,25 +576,31 @@ type WorkCard = { title: string; cat: string; href: string; image?: string; obje
  * the dots, a drag or swipe, a sideways trackpad scroll or the arrow keys. Cards are
  * rendered three times over so the row loops; the index folds back unseen once a glide
  * settles. A peeking card centres on click; the centred one opens its page.
+ * Swipes and drags are taken anywhere in `area` (the whole section), not just the row.
  */
 function WorkCarousel({
   works,
   reduced,
   onStep,
   label,
+  area,
+  skip,
 }: {
   works: WorkCard[]
   reduced: boolean
   /** The current work (0..n-1), for the art that drifts with the row. */
   onStep: (i: number) => void
   label: string
+  /** Where a sideways swipe, trackpad scroll or drag steps the carousel. */
+  area: React.RefObject<HTMLElement | null>
+  /** Presses starting in here are left alone (the throwable art). */
+  skip?: React.RefObject<HTMLElement | null>
 }) {
   const n = works.length
   const [index, setIndex] = useState(0)
   const [instant, setInstant] = useState(false)
   const [drag, setDrag] = useState(0)
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const ref = useRef<HTMLElement | null>(null)
 
   // Scroll-speed tilt, as on the subpages.
   const { scrollY } = useScroll()
@@ -634,57 +640,79 @@ function WorkCarousel({
     }
   }, [index, n, reduced])
 
-  // Sideways trackpad scroll: one step per gesture. Native, so it can claim the event.
+  // Sideways trackpad scroll and drag / swipe, anywhere in `area`. Native listeners: the
+  // wheel one must be able to claim the event (and stop the browser's swipe-back), and the
+  // area is the parent section, outside this component. The section's `touch-action:
+  // pan-y` leaves vertical page scrolling to the browser.
+  const dragged = useRef(false)
   useEffect(() => {
-    const el = ref.current
+    const el = area.current
     if (!el) return
     let locked = false
     let unlock: ReturnType<typeof setTimeout> | null = null
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
+      // Momentum keeps firing after the fingers lift; hold the lock until it dies down.
       if (unlock) clearTimeout(unlock)
       unlock = setTimeout(() => (locked = false), 260)
       if (locked || Math.abs(e.deltaX) < 12) return
       locked = true
       go(e.deltaX > 0 ? 1 : -1)
     }
+
+    let start: { x: number; t: number; id: number } | null = null
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      if (skip?.current && e.target instanceof Node && skip.current.contains(e.target)) return
+      start = { x: e.clientX, t: performance.now(), id: e.pointerId }
+      dragged.current = false
+    }
+    const onMove = (e: PointerEvent) => {
+      if (!start || start.id !== e.pointerId) return
+      const dx = e.clientX - start.x
+      if (!dragged.current && Math.abs(dx) > 6) {
+        dragged.current = true
+        el.setPointerCapture(e.pointerId)
+      }
+      if (dragged.current) setDrag(dx)
+    }
+    const onEnd = (e: PointerEvent) => {
+      if (!start || start.id !== e.pointerId) return
+      const st = start
+      start = null
+      if (!dragged.current) return
+      const dx = e.clientX - st.x
+      const speed = Math.abs(dx) / Math.max(1, performance.now() - st.t)
+      setDrag(0)
+      if (Math.abs(dx) > CAROUSEL.dragStep || speed > 0.5) go(dx < 0 ? 1 : -1)
+      // The click that follows is swallowed below; clear the flag after it.
+      setTimeout(() => (dragged.current = false), 0)
+    }
+    // A drag that ends over a link (a card, the footer) must not open it.
+    const onClick = (e: MouseEvent) => {
+      if (!dragged.current) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+
     el.addEventListener('wheel', onWheel, { passive: false })
+    el.addEventListener('pointerdown', onDown)
+    el.addEventListener('pointermove', onMove)
+    el.addEventListener('pointerup', onEnd)
+    el.addEventListener('pointercancel', onEnd)
+    el.addEventListener('click', onClick, true)
     return () => {
       el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('pointerdown', onDown)
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerup', onEnd)
+      el.removeEventListener('pointercancel', onEnd)
+      el.removeEventListener('click', onClick, true)
       if (unlock) clearTimeout(unlock)
     }
-  }, [go])
+  }, [area, skip, go])
 
-  // Drag / swipe. `touch-action: pan-y` leaves vertical page scrolling to the browser.
-  const dragState = useRef<{ x: number; t: number; id: number } | null>(null)
-  const dragged = useRef(false)
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    dragState.current = { x: e.clientX, t: performance.now(), id: e.pointerId }
-    dragged.current = false
-  }
-  const onPointerMove = (e: React.PointerEvent) => {
-    const st = dragState.current
-    if (!st || st.id !== e.pointerId) return
-    const dx = e.clientX - st.x
-    if (!dragged.current && Math.abs(dx) > 6) {
-      dragged.current = true
-      e.currentTarget.setPointerCapture(e.pointerId)
-    }
-    if (dragged.current) setDrag(dx)
-  }
-  const onPointerEnd = (e: React.PointerEvent) => {
-    const st = dragState.current
-    if (!st || st.id !== e.pointerId) return
-    dragState.current = null
-    if (!dragged.current) return
-    const dx = e.clientX - st.x
-    const speed = Math.abs(dx) / Math.max(1, performance.now() - st.t)
-    setDrag(0)
-    if (Math.abs(dx) > CAROUSEL.dragStep || speed > 0.5) go(dx < 0 ? 1 : -1)
-    setTimeout(() => (dragged.current = false), 0)
-  }
   // A drag never counts as a click; a peeking card centres instead of opening.
   const pick = (offset: number, e: React.MouseEvent) => {
     if (dragged.current || offset !== 0) {
@@ -699,7 +727,6 @@ function WorkCarousel({
 
   return (
     <section
-      ref={ref}
       aria-roledescription="carousel"
       aria-label={label}
       tabIndex={0}
@@ -707,11 +734,7 @@ function WorkCarousel({
         if (e.key === 'ArrowRight') go(1)
         else if (e.key === 'ArrowLeft') go(-1)
       }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
-      className="group/carousel relative w-full select-none overflow-x-clip outline-none [touch-action:pan-y] [--g:clamp(14px,1.7vw,24px)] [--tw:min(64vw,1000px)] max-md:[--tw:86vw]"
+      className="group/carousel relative w-full overflow-x-clip outline-none [--g:clamp(14px,1.7vw,24px)] [--tw:min(64vw,1000px)] max-md:[--tw:86vw]"
     >
       <div className="relative [--cw:var(--tw)]">
         {/* Rise-in on first view, carrying the scroll lean, then settle. */}
@@ -1694,7 +1717,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
           bull rests in the bottom-right corner behind them. Over the hero (z-21). */}
       <section
         ref={workRef}
-        className="relative z-[21]"
+        // The whole section takes the carousel's sideways swipes; vertical scroll stays native.
+        className="relative z-[21] select-none [touch-action:pan-y]"
         style={{ paddingTop: `calc(${NIGHT_FADE} + clamp(40px, 5vw, 80px))`, color: NIGHT_TEXT }}
       >
         {/* Night ground, fading in from the paper over NIGHT_FADE. */}
@@ -1765,7 +1789,14 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
           </span>
         </div>
 
-        <WorkCarousel works={works} reduced={reducedMotion} onStep={setWorkStep} label={selectedWork?.heading ?? 'Selected work'} />
+        <WorkCarousel
+          works={works}
+          reduced={reducedMotion}
+          onStep={setWorkStep}
+          label={selectedWork?.heading ?? 'Selected work'}
+          area={workRef}
+          skip={artLayerRef}
+        />
 
         <div
           ref={register(works.length + 1)}
