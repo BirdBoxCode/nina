@@ -55,10 +55,6 @@
 @keyframes nr-draw {
   to { stroke-dashoffset: 0; }
 }
-@keyframes nr-grain {
-  0%   { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-3%, -2%, 0); }
-}
 @keyframes nr-breathe {
   0%, 100% { transform: translateY(0) rotate(0deg); }
   50%      { transform: translateY(-9px) rotate(1.2deg); }
@@ -67,15 +63,19 @@
   from { opacity: 0; transform: translateY(18px); }
   to   { opacity: 1; transform: none; }
 }
-/* Home load sequence */
+/* Home load sequence. Entrances are opacity plus at most 8px of travel. */
 @keyframes nr-crest-in {
-  from { opacity: 0; transform: translateY(14px) scale(.94); filter: blur(6px); }
-  to   { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
 }
-/* After the intro: the crest settles out of its imprint, barely moving (NinaroHome). */
-@keyframes nr-crest-settle {
-  from { opacity: 0; transform: translateY(4px) scale(.985); filter: blur(2px); }
-  to   { opacity: 1; transform: none; filter: none; }
+@keyframes nr-rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+/* Hero name and roles: a soft fade of the finished text, no travel. */
+@keyframes nr-soft-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 @keyframes nr-bar-in {
   from { opacity: 0; transform: translateY(-8px); }
@@ -98,30 +98,6 @@
   80%  { opacity: 1; }
   100% { opacity: 0; background-position: 0% 0; }
 }
-@keyframes nr-cue {
-  0%, 100% { transform: translateY(0); opacity: .5; }
-  50%      { transform: translateY(7px); opacity: 1; }
-}
-/* Hero name: each letter rises from below its baseline, tilted, and settles.
-   --rise and --tilt are set per letter. */
-@keyframes nr-letter-in {
-  from { opacity: 0; transform: translateY(var(--rise, .5em)) rotate(var(--tilt, 0deg)); }
-  to   { opacity: 1; transform: none; }
-}
-/* Hero name at rest: a barely-there breath, offset per letter. */
-@keyframes nr-letter-idle {
-  from { transform: translateY(0); }
-  to   { transform: translateY(-1.5px); }
-}
-/* Hero roles: words roll up through their own clipped box. */
-@keyframes nr-word-in {
-  from { transform: translateY(115%); }
-  to   { transform: none; }
-}
-@keyframes nr-word-out {
-  from { transform: none; }
-  to   { transform: translateY(-115%); }
-}
 
 /* Line art inking in (components/InkArt.tsx). A wide stroke along each outline runs its
    dash out inside a mask, so the fill appears along the lines. Dash 1, gap 2 on a unit
@@ -133,16 +109,6 @@
 @keyframes nr-ink-draw {
   from { stroke-dashoffset: 1.05; }
   to   { stroke-dashoffset: 0; }
-}
-/* Hero wings at rest: a slow flex from the root beside the crest, like breathing.
-   Mirrored per side; transform-origin is set on the element. */
-@keyframes nr-wing-breathe-l {
-  0%, 100% { transform: rotate(0deg) scaleY(1); }
-  50%      { transform: rotate(-.7deg) scaleY(1.014); }
-}
-@keyframes nr-wing-breathe-r {
-  0%, 100% { transform: rotate(0deg) scaleY(1); }
-  50%      { transform: rotate(.7deg) scaleY(1.014); }
 }
 /* Far-plane drawings settle in like ink spreading into the paper. */
 /* Night atmosphere (components/NightAtmosphere.tsx). Each layer runs on its own long
@@ -164,31 +130,6 @@
   50%  { transform: translate(5%, 2%); }
   100% { transform: translate(-2%, 4%); }
 }
-/* Glint: a light band crosses the art in the first part of the cycle, then rests. The
-   band slides by transform under a fixed mask of the art, so nothing is redrawn. */
-@keyframes nr-glint {
-  0%        { transform: translateX(-100%); }
-  16%, 100% { transform: translateX(100%); }
-}
-
-/* Scroll parallax run by the browser on the scroll itself, so it can never lag a frame
-   behind it. The JS sets --p0 and --p1 (the offsets at the top and bottom of the page)
-   on layout changes only; browsers without scroll timelines keep the JS per-frame path. */
-@keyframes nr-par {
-  from { transform: translate3d(0, var(--p0, 0px), 0); }
-  to   { transform: translate3d(0, var(--p1, 0px), 0); }
-}
-@supports (animation-timeline: scroll()) {
-  .nr-home .nr-scroll-par {
-    animation: nr-par linear both;
-    animation-timeline: scroll(root block);
-  }
-}
-
-@keyframes nr-ink-bloom {
-  from { opacity: 0; transform: scale(.975); }
-  to   { opacity: 1; transform: none; }
-}
 /* Flower icons (components/FlowerIcon.tsx): a barely-there breath about the centre. */
 @keyframes nr-flower-breathe {
   0%, 100% { transform: scale(1); }
@@ -199,35 +140,9 @@
 @keyframes nr-intro-fade {
   to { opacity: 0; }
 }
-@keyframes nr-intro-open {
-  from { transform: scale(1); }
-  to   { transform: scale(9); }
-}
-@keyframes nr-intro-imprint-in {
-  from { opacity: 0; transform: scale(.97); }
-  to   { opacity: 1; transform: none; }
-}
-@keyframes nr-intro-imprint-out {
-  from { opacity: 1; transform: none; }
-  to   { opacity: 0; transform: scale(1.08); }
-}
-@keyframes nr-intro-outline {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
 @keyframes nr-intro-fill {
   from { opacity: 0; }
   to   { opacity: 1; }
-}
-@keyframes nr-intro-name-out {
-  to { opacity: 0; transform: translateY(-.06em); }
-}
-@keyframes nr-intro-foot-in {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: none; }
-}
-@keyframes nr-intro-foot-out {
-  to { opacity: 0; transform: translateY(22px); }
 }
 /* While the intro is up the hero's entrance waits, held at its first frame. */
 .nr-home [data-hold] *,
@@ -260,9 +175,6 @@
   }
   .nr-home .nr-ink-mask {
     stroke-dashoffset: 0 !important;
-  }
-  .nr-home [data-lean] {
-    rotate: none !important;
   }
   .nr-home [data-reveal-index] {
     transform: none !important;

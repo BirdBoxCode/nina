@@ -343,7 +343,7 @@ export function MoteField({
     }
 
     const size = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1)
       w = window.innerWidth
       h = window.innerHeight
       canvas.width = Math.round(w * dpr)
@@ -525,53 +525,3 @@ export function MoteField({
   return <canvas ref={canvasRef} aria-hidden="true" className={`pointer-events-none fixed inset-0 h-full w-full ${className ?? ''}`} />
 }
 
-/* ------------------------------------------------------------------------------------ */
-/* Glint                                                                                */
-/* ------------------------------------------------------------------------------------ */
-
-/**
- * A narrow band of light that crosses a line drawing every `period` seconds, lighting
- * only its lines. The drawing is a fixed mask (the art file itself) and the band slides
- * under it by transform, which the browser composites without redrawing the art. Fills
- * its positioned parent, which must be the art's own box.
- */
-export function Glint({
-  src,
-  period,
-  delay,
-  strength = 0.6,
-}: {
-  src: string
-  period: number
-  delay: number
-  strength?: number
-}) {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden"
-      style={{
-        opacity: strength,
-        WebkitMaskImage: `url("${src}")`,
-        maskImage: `url("${src}")`,
-        WebkitMaskSize: 'contain',
-        maskSize: 'contain',
-        WebkitMaskRepeat: 'no-repeat',
-        maskRepeat: 'no-repeat',
-        WebkitMaskPosition: 'center',
-        maskPosition: 'center',
-      }}
-    >
-      <div
-        className="absolute inset-0"
-        style={{
-          background: 'linear-gradient(105deg, transparent 42%, #FFFFFF 50%, transparent 58%)',
-          // Parked off the art: where it rests when motion is reduced.
-          transform: 'translateX(-100%)',
-          willChange: 'transform',
-          animation: `nr-glint ${period}s ease-in-out ${delay}s infinite`,
-        }}
-      />
-    </div>
-  )
-}
