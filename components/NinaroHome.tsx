@@ -87,6 +87,11 @@ const NIGHT_RISE: MoteRise = { above: 200, color: '120, 125, 178', alpha: 0.9 }
 /* Selected work carousel: the subpages' (components/ArtGallery.tsx) top row, one row of
    large centred cards that steps left and right and loops. Same timing and easing. */
 const CAROUSEL = { stepS: 0.8, reducedS: 0.25, ease: 'cubic-bezier(.45,.05,.2,1)', dragStep: 50, skewMax: 4 }
+/* Sideways trackpad swipes: one step each. A swipe needs this much scroll per event to
+   start (`min`), or to count as new while the last one's momentum is still running
+   (`fresh`). Never two steps within `settleMs`; with no events for `quietMs` the next
+   swipe is always new. */
+const SWIPE = { min: 12, fresh: 14, settleMs: 350, quietMs: 260 }
 /* The subpages' button paper and ink. */
 const CAROUSEL_BTN_INK = '#2E3352'
 /* The bull, in the section's bottom-right corner behind the cards. It drifts this far
@@ -650,15 +655,40 @@ function WorkCarousel({
     if (!el) return
     let locked = false
     let unlock: ReturnType<typeof setTimeout> | null = null
+    // Since the last step: when it was, its direction, the strongest scroll amount seen, and
+    // the weakest seen after that peak.
+    let lastStep = 0
+    let dir = 0
+    let peak = 0
+    let trough = 0
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
       // Momentum keeps firing after the fingers lift; hold the lock until it dies down.
       if (unlock) clearTimeout(unlock)
-      unlock = setTimeout(() => (locked = false), 260)
-      if (locked || Math.abs(e.deltaX) < 12) return
+      unlock = setTimeout(() => (locked = false), SWIPE.quietMs)
+      const mag = Math.abs(e.deltaX)
+      const d = e.deltaX > 0 ? 1 : -1
+      if (locked) {
+        // A new swipe can start before the last one's momentum has died down (macOS sends
+        // it for 1-2s). Momentum only ever fades, so a swipe shows as the amount climbing
+        // back up after fading to half its peak, or as a turn the other way.
+        if (mag > peak) {
+          peak = mag
+          trough = mag
+        } else trough = Math.min(trough, mag)
+        const fresh =
+          performance.now() - lastStep > SWIPE.settleMs &&
+          mag >= SWIPE.fresh &&
+          (d !== dir || (trough <= peak * 0.5 && mag >= trough * 2))
+        if (!fresh) return
+      } else if (mag < SWIPE.min) return
       locked = true
-      go(e.deltaX > 0 ? 1 : -1)
+      lastStep = performance.now()
+      dir = d
+      peak = mag
+      trough = mag
+      go(d)
     }
 
     let start: { x: number; t: number; id: number } | null = null
