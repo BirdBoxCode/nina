@@ -28,7 +28,7 @@ export function SubPageLayout({ variant, title, subtitle, children }: SubPageLay
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="flex items-end gap-4 border-b border-current pb-4"
+            className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-current pb-4"
           >
             <h1 className="text-5xl md:text-8xl font-display font-medium tracking-tighter uppercase leading-none">
               {title}

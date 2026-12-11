@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { TransitionLink } from '@/components/PageTransition'
 import { FlowerStrip } from '@/components/FlowerIcon'
 import { PALETTE, PIGMENT } from '@/lib/palette'
+import { CANVAS_MAP } from '@/lib/canvasMap'
 
 /* --- Tokens shared with the home page (NinaroHome) --- */
 export const PAPER = PALETTE.paper
@@ -17,30 +18,45 @@ const EASE = 'cubic-bezier(.2,.7,.2,1)'
 const NINARO = '/images/assets/ninaro.png'
 const CREST = '/images/assets/opera-senza.png'
 
-/* Icon column at rest, matched to the home page; compact once the page scrolls. */
-const ICON_W = 'calc(clamp(174px, 24.5vw, 340px) * 0.133)'
-const ICON_W_COMPACT = 'calc(clamp(174px, 24.5vw, 340px) * 0.133 * 0.5)'
+/* Icon column at rest, shared with the home page; compact once the page scrolls. A quarter
+   smaller than the earlier factor of 0.133 (client, 2026-12-11). */
+const ICON_W = 'calc(clamp(174px, 24.5vw, 340px) * 0.1)'
+const ICON_W_COMPACT = 'calc(clamp(174px, 24.5vw, 340px) * 0.1 * 0.5)'
 /* Column height at rest (art is 77×247), plus the bar's 30px top pad and the button's 6px pads. */
-const BAR_H = 'calc(clamp(174px, 24.5vw, 340px) * 0.133 * 247 / 77 + 42px)'
+const BAR_H = 'calc(clamp(174px, 24.5vw, 340px) * 0.1 * 247 / 77 + 42px)'
 /* Compact bar: 14px top pad, 6px button pads, half-height column, 14px below. */
-const BAND_H = 'calc(clamp(174px, 24.5vw, 340px) * 0.133 * 0.5 * 247 / 77 + 40px)'
+const BAND_H = 'calc(clamp(174px, 24.5vw, 340px) * 0.1 * 0.5 * 247 / 77 + 40px)'
 /* Resting icon column height, and the subpage crest: ~93% of that height (about 121×135 on desktop). */
-const ICON_H = 'calc(clamp(174px, 24.5vw, 340px) * 0.133 * 247 / 77)'
+const ICON_H = 'calc(clamp(174px, 24.5vw, 340px) * 0.1 * 247 / 77)'
 const CREST_W = 'calc(clamp(174px, 24.5vw, 340px) * 0.356)'
 
 const ICON_GROW = 0.12
 const ICON_REACH = 180
 
-const LINKS = [
-  { label: 'Murals', href: '/walls' },
-  { label: 'Paintings', href: '/paintings' },
-  { label: 'Illustrations', href: '/illustration' },
-  { label: 'Installations', href: '/installations' },
-  { label: 'Stage Design', href: '/stage-design' },
-  { label: 'Workshops', href: '/workshops' },
-  { label: 'About', href: '/bio-contact' },
-  { label: 'Shop', href: '/shop' },
-] as const
+/* The menu is a small map of the page canvas (client, 2026-12-11): each page a mounted
+   tile where it sits on the board (lib/canvasMap.ts), Home's crest in the middle. Read
+   from the map, so the menu and the camera move can't drift apart. Columns: x -1, 0, 1;
+   rows: y -1.5 … 1.5, top to bottom. Home (y 0) spans the two middle rows.
+   Listed in reading order down the board (left side, Home, right side), which is also the
+   order of the single column the board folds into on very narrow phones (under 360px). */
+const BOARD = Object.entries(CANVAS_MAP)
+  .map(([href, page]) => ({
+    href,
+    label: page.label,
+    col: page.x + 2,
+    row: href === '/' ? '2 / span 2' : `${page.y + 2.5}`,
+    order: page.x * 10 + page.y,
+  }))
+  .sort((a, b) => a.order - b.order)
+/* Tile look: the same mount as the frames in the camera move (PageTransition MOUNT). */
+const TILE = {
+  mount: PIGMENT.paperLight,
+  page: PAPER,
+  cut: 'rgba(77, 69, 96, .18)',
+  shadow: '0 6px 14px -8px rgba(46, 38, 60, .35)',
+  shadowLift: '0 12px 22px -10px rgba(46, 38, 60, .4)',
+  here: 'rgba(150, 151, 136, .42)', // PIGMENT.iconGreen, softened: the page you're on
+}
 
 /**
  * True once the page has scrolled past `px`. Pass a function for a threshold that
@@ -85,8 +101,8 @@ export function NavBand({ show, dark = false }: { show: boolean; dark?: boolean 
       className="pointer-events-none absolute inset-x-0 top-0"
       style={{
         height: BAND_H,
-        // dark: night navy, for when a dark section sits under the bar
-        background: dark ? 'rgba(27, 37, 74, .86)' : 'rgba(239, 235, 226, .86)',
+        // dark: the icon green, for when the home page's green section sits under the bar
+        background: dark ? 'rgba(150, 151, 136, .86)' : 'rgba(239, 235, 226, .86)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
         maskImage: 'linear-gradient(to bottom, #000 72%, transparent)',
@@ -195,19 +211,30 @@ export function SideNav() {
     }
   }, [open])
 
-  const linkStyle = (active: boolean, i: number): React.CSSProperties => ({
-    fontFamily: 'var(--font-display)',
-    fontWeight: 500,
-    fontSize: '26px',
-    lineHeight: 1.15,
-    color: active ? ACCENT : INK,
+  // Staggered entrance as the panel opens: item i arrives 50ms after item i - 1.
+  const reveal = (i: number): React.CSSProperties => ({
     opacity: open ? 1 : 0,
     transform: open ? 'none' : 'translateX(-14px)',
     transition:
       `opacity .6s ${EASE} ${open ? 150 + i * 50 : 0}ms, ` +
-      `transform .7s ${EASE} ${open ? 150 + i * 50 : 0}ms, ` +
-      `color .4s ease, letter-spacing .4s ease`,
+      `transform .7s ${EASE} ${open ? 150 + i * 50 : 0}ms`,
   })
+
+  const linkStyle = (active: boolean, i: number): React.CSSProperties => {
+    const r = reveal(i)
+    return {
+      // Small caps, as on the home menu (client, 2026-12-11).
+      fontFamily: 'var(--font-display)',
+      fontWeight: 600,
+      fontSize: '15px',
+      letterSpacing: '.14em',
+      textTransform: 'uppercase',
+      lineHeight: 1.4,
+      color: active ? ACCENT : INK,
+      ...r,
+      transition: `${r.transition}, color .4s ease, letter-spacing .4s ease`,
+    }
+  }
 
   return (
     <>
@@ -264,9 +291,10 @@ export function SideNav() {
         id="side-nav"
         aria-label="Site"
         aria-hidden={!open}
-        className="fixed left-0 top-0 z-[65] flex h-dvh flex-col overflow-y-auto px-[40px] pb-10 motion-reduce:transition-none"
+        className="fixed left-0 top-0 z-[65] flex h-dvh flex-col overflow-y-auto px-6 pb-10 max-[399px]:px-4 sm:px-[40px] motion-reduce:transition-none"
         style={{
-          width: 'min(360px, 85vw)',
+          // Wide enough for the board's two columns; the full width on phones.
+          width: 'min(460px, 100vw)',
           background: PANEL,
           // 48px of air between the icons and the NINARÒ wordmark.
           paddingTop: `calc(${BAR_H} + 48px)`,
@@ -282,23 +310,60 @@ export function SideNav() {
           className="mb-8 block"
           style={linkStyle(false, 0)}
         >
-          <Image src={NINARO} alt="NINARÒ" width={1252} height={463} className="block h-auto w-[132px]" />
+          <Image src={NINARO} alt="NINARÒ" width={1252} height={463} className="block h-auto w-[180px]" />
         </TransitionLink>
 
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {LINKS.map((l, i) => {
-            const active = pathname === l.href
+        <ul
+          className="m-0 grid list-none grid-cols-[1fr_clamp(56px,16%,72px)_1fr] grid-rows-[repeat(4,auto)] gap-2.5 p-0 max-[359px]:grid-cols-1 max-[359px]:grid-rows-none max-[359px]:gap-2"
+        >
+          {BOARD.map((t, i) => {
+            const active = pathname === t.href
+            const home = t.href === '/'
             return (
-              <li key={l.href}>
+              <li
+                key={t.href}
+                className="min-w-0 [grid-column:var(--col)] [grid-row:var(--row)] max-[359px]:[grid-column:auto] max-[359px]:[grid-row:auto]"
+                style={{ '--col': t.col, '--row': t.row, ...reveal(i + 1) } as React.CSSProperties}
+              >
                 <TransitionLink
-                  href={l.href}
+                  href={t.href}
                   tabIndex={open ? 0 : -1}
                   aria-current={active ? 'page' : undefined}
+                  aria-label={home ? 'NINARÒ — home' : undefined}
                   onClick={() => setOpen(false)}
-                  className="inline-block hover:text-[#4D4560]! hover:tracking-[.04em]"
-                  style={linkStyle(active, i + 1)}
+                  className="group block h-full rounded-[5px] p-[5px] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[var(--lift)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                  style={
+                    {
+                      background: TILE.mount,
+                      boxShadow: TILE.shadow,
+                      '--lift': TILE.shadowLift,
+                    } as React.CSSProperties
+                  }
                 >
-                  {l.label}
+                  <span
+                    className={`flex h-full items-center justify-center rounded-[2px] px-1.5 text-center max-[359px]:py-3 ${home ? 'max-[359px]:py-2' : 'aspect-[3/2] max-[359px]:aspect-auto'}`}
+                    style={{
+                      background: active ? TILE.here : TILE.page,
+                      boxShadow: `inset 0 0 0 1px ${TILE.cut}`,
+                      transition: 'background-color .4s ease',
+                    }}
+                  >
+                    {home ? (
+                      <Image src={CREST} alt="" width={1192} height={1328} className="block h-auto w-[62%] max-[359px]:w-7" />
+                    ) : (
+                      <span
+                        className="block text-[10px] leading-tight tracking-[.14em] transition-[letter-spacing] duration-300 group-hover:tracking-[.2em] sm:text-[11px]"
+                        style={{
+                          fontFamily: 'var(--font-display)',
+                          fontWeight: 600,
+                          textTransform: 'uppercase',
+                          color: active ? PIGMENT.greenInk : PIGMENT.greenLabel,
+                        }}
+                      >
+                        {t.label}
+                      </span>
+                    )}
+                  </span>
                 </TransitionLink>
               </li>
             )
@@ -317,8 +382,8 @@ export function SideNav() {
           rel="noopener"
           tabIndex={open ? 0 : -1}
           onClick={() => setOpen(false)}
-          className="inline-block self-start hover:text-[#4D4560]! hover:tracking-[.04em]"
-          style={linkStyle(false, LINKS.length + 1)}
+          className="inline-block self-start hover:text-[#4D4560]! hover:tracking-[.18em]"
+          style={linkStyle(false, BOARD.length + 1)}
         >
           Tattoo ↗
         </a>

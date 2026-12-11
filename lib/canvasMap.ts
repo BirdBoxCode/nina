@@ -9,22 +9,23 @@
  *
  * `thumb` names the page's still in public/images/canvas/ (shown small while the view is
  * zoomed out). Retake them with: node scripts/canvas-shots.mjs
+ * `label` names the frame on the zoomed-out board, as the home menu does.
  */
 export type CanvasPoint = { x: number; y: number }
-type CanvasPage = CanvasPoint & { thumb: string }
+type CanvasPage = CanvasPoint & { thumb: string; label: string }
 
 export const CANVAS_MAP: Record<string, CanvasPage> = {
-  '/': { x: 0, y: 0, thumb: 'home' },
+  '/': { x: 0, y: 0, thumb: 'home', label: 'Home' },
   // Left of Home
-  '/walls': { x: -1, y: -1.5, thumb: 'walls' },
-  '/paintings': { x: -1, y: -0.5, thumb: 'paintings' },
-  '/illustration': { x: -1, y: 0.5, thumb: 'illustration' },
-  '/installations': { x: -1, y: 1.5, thumb: 'installations' },
+  '/walls': { x: -1, y: -1.5, thumb: 'walls', label: 'Murals' },
+  '/paintings': { x: -1, y: -0.5, thumb: 'paintings', label: 'Paintings' },
+  '/bio-contact': { x: -1, y: 0.5, thumb: 'bio-contact', label: 'About' },
+  '/installations': { x: -1, y: 1.5, thumb: 'installations', label: 'Installations' },
   // Right of Home
-  '/stage-design': { x: 1, y: -1.5, thumb: 'stage-design' },
-  '/workshops': { x: 1, y: -0.5, thumb: 'workshops' },
-  '/bio-contact': { x: 1, y: 0.5, thumb: 'bio-contact' },
-  '/shop': { x: 1, y: 1.5, thumb: 'shop' },
+  '/stage-design': { x: 1, y: -1.5, thumb: 'stage-design', label: 'Stage Design' },
+  '/workshops': { x: 1, y: -0.5, thumb: 'workshops', label: 'Workshops' },
+  '/illustration': { x: 1, y: 0.5, thumb: 'illustration', label: 'Illustrations' },
+  '/shop': { x: 1, y: 1.5, thumb: 'shop', label: 'Shop' },
 }
 
 /** Pages not on the map sit just below Home. */

@@ -32,6 +32,12 @@ export const PIGMENT = {
   sageMist: '#CBCCBC',
   /** The green-icon petals. */
   sage: '#969788',
+  /** The icon green: wings, the page wipe and the home page's lower section (client, 2026-12-11). */
+  iconGreen: '#969788',
+  /** Text on the icon green: the green deepened to an ink (5.3:1 on iconGreen). */
+  greenInk: '#23241B',
+  /** Labels on paper in the icon green's shade (5.6:1 on paper). */
+  greenLabel: '#5C5D4C',
   /** The flower centres. */
   olive: '#919276',
   /** The crest's olive. */
