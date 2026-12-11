@@ -180,3 +180,30 @@
     transform: none !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Page transitions: the camera move between frames on the canvas
+   (components/PageTransition.tsx, lib/canvasMap.ts). The move itself is driven from
+   script; here the browser's default cross-fade is switched off for it, the canvas
+   between frames gets its colour, and the crest, cursor and page stills hold their own
+   layers.
+   --------------------------------------------------------------------------- */
+html.cv-pan::view-transition {
+  background: #E3DDD0; /* PIGMENT.linen: the canvas showing between frames */
+}
+html.cv-pan::view-transition-old(root),
+html.cv-pan::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  box-shadow: 0 30px 70px -40px rgba(27, 37, 74, 0.45);
+}
+/* The other pages' stills on the zoomed-out canvas: placed by script, no fade of their own. */
+::view-transition-group(*.cv-thumb),
+::view-transition-new(*.cv-thumb) {
+  animation: none;
+}
+/* The crest glides from its spot on the old page to its spot on the new one. */
+::view-transition-group(nr-crest) {
+  animation-duration: 0.9s;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
