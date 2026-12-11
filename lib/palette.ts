@@ -36,6 +36,23 @@ export const PIGMENT = {
   olive: '#919276',
   /** The crest's olive. */
   moss: '#87856B',
+
+  /* Painting palette (home night, from Nina's painting): pink haze into ultramarine,
+     a deep navy night settling to teal, and her lime stars as the one bright note. */
+  /** The painting's pink haze, where the paper first turns. */
+  hazePink: '#EDACF5',
+  /** The painting's ultramarine. */
+  ultramarine: '#3E4CA0',
+  /** The night ground. */
+  nightNavy: '#1B254A',
+  /** Empty frames on the night: navy lifted a step. */
+  frameNavy: '#263270',
+  /** Where the night settles at the foot of the page. */
+  nightTeal: '#163440',
+  /** The painting's teal glow. */
+  glowTeal: '#377C8E',
+  /** Her stars. */
+  starLime: '#DDF28C',
 } as const
 
 /**
