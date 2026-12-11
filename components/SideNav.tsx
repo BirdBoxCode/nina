@@ -247,6 +247,114 @@ export function MenuBoard({
   )
 }
 
+/**
+ * The slide-in menu panel and its dim layer: NINARÒ, the board of pages, TATTOO. Opened by
+ * the menu icons, which sit above it in the page's fixed bar and close it again. Used by
+ * the subpages and, on phones, by the home page (client, 2026-12-11). Escape and the
+ * scroll lock belong to the page that owns `open`.
+ */
+export function SidePanel({
+  open,
+  pathname,
+  onClose,
+  ...rest
+}: {
+  open: boolean
+  pathname: string
+  onClose: () => void
+} & React.HTMLAttributes<HTMLElement>) {
+  // Staggered entrance as the panel opens: item i arrives 50ms after item i - 1.
+  const reveal = (i: number): React.CSSProperties => ({
+    opacity: open ? 1 : 0,
+    transform: open ? 'none' : 'translateX(-14px)',
+    transition:
+      `opacity .6s ${EASE} ${open ? 150 + i * 50 : 0}ms, ` +
+      `transform .7s ${EASE} ${open ? 150 + i * 50 : 0}ms`,
+  })
+
+  const linkStyle = (active: boolean, i: number): React.CSSProperties => {
+    const r = reveal(i)
+    return {
+      // Small caps, as on the home menu (client, 2026-12-11).
+      fontFamily: 'var(--font-display)',
+      fontWeight: 600,
+      fontSize: '15px',
+      letterSpacing: '.14em',
+      textTransform: 'uppercase',
+      lineHeight: 1.4,
+      color: active ? ACCENT : INK,
+      ...r,
+      transition: `${r.transition}, color .4s ease, letter-spacing .4s ease`,
+    }
+  }
+
+  return (
+    <>
+    {/* Dim layer — clicking anywhere outside the panel closes it */}
+    <div
+      aria-hidden="true"
+      onClick={() => onClose()}
+      className="fixed inset-0 z-[64] motion-reduce:transition-none"
+      style={{
+        background: 'rgba(77, 69, 96, .18)',
+        opacity: open ? 1 : 0,
+        pointerEvents: open ? 'auto' : 'none',
+        transition: 'opacity .5s ease',
+      }}
+    />
+
+    {/* Panel */}
+    <nav
+      {...rest}
+      id="side-nav"
+      aria-label="Site"
+      aria-hidden={!open}
+      className="fixed left-0 top-0 z-[65] flex h-dvh flex-col overflow-y-auto px-6 pb-10 max-[399px]:px-4 sm:px-[40px] motion-reduce:transition-none"
+      style={{
+        // Wide enough for the board's two columns; the full width on phones.
+        width: 'min(460px, 100vw)',
+        background: PANEL,
+        // 48px of air between the icons and the NINARÒ wordmark.
+        paddingTop: `calc(${BAR_H} + 48px)`,
+        transform: open ? 'none' : 'translateX(-100%)',
+        boxShadow: open ? '0 0 40px rgba(77, 69, 96, .12)' : 'none',
+        transition: `transform .5s ${EASE}, box-shadow .5s ease`,
+      }}
+    >
+      <TransitionLink
+        href="/"
+        tabIndex={open ? 0 : -1}
+        onClick={() => onClose()}
+        className="mb-8 block"
+        style={linkStyle(false, 0)}
+      >
+        <Image src={NINARO} alt="NINARÒ" width={1252} height={463} className="block h-auto w-[180px]" />
+      </TransitionLink>
+
+      <MenuBoard open={open} pathname={pathname} onNavigate={() => onClose()} itemStyle={(i) => reveal(i + 1)} />
+
+      <span
+        aria-hidden="true"
+        className="my-7 block h-px w-14"
+        style={{ background: INK, opacity: open ? 0.25 : 0, transition: 'opacity .6s ease' }}
+      />
+
+      <a
+        href="https://lineacruda.com"
+        target="_blank"
+        rel="noopener"
+        tabIndex={open ? 0 : -1}
+        onClick={() => onClose()}
+        className="inline-block self-start hover:text-[#4D4560]! hover:tracking-[.18em]"
+        style={linkStyle(false, BOARD.length + 1)}
+      >
+        Tattoo ↗
+      </a>
+    </nav>
+    </>
+  )
+}
+
 export function SideNav() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -294,31 +402,6 @@ export function SideNav() {
     }
   }, [open])
 
-  // Staggered entrance as the panel opens: item i arrives 50ms after item i - 1.
-  const reveal = (i: number): React.CSSProperties => ({
-    opacity: open ? 1 : 0,
-    transform: open ? 'none' : 'translateX(-14px)',
-    transition:
-      `opacity .6s ${EASE} ${open ? 150 + i * 50 : 0}ms, ` +
-      `transform .7s ${EASE} ${open ? 150 + i * 50 : 0}ms`,
-  })
-
-  const linkStyle = (active: boolean, i: number): React.CSSProperties => {
-    const r = reveal(i)
-    return {
-      // Small caps, as on the home menu (client, 2026-12-11).
-      fontFamily: 'var(--font-display)',
-      fontWeight: 600,
-      fontSize: '15px',
-      letterSpacing: '.14em',
-      textTransform: 'uppercase',
-      lineHeight: 1.4,
-      color: active ? ACCENT : INK,
-      ...r,
-      transition: `${r.transition}, color .4s ease, letter-spacing .4s ease`,
-    }
-  }
-
   return (
     <>
       {/* In-flow spacer: the bar is fixed, so this holds its resting height. Paper so it
@@ -356,66 +439,7 @@ export function SideNav() {
         </button>
       </div>
 
-      {/* Dim layer — clicking anywhere outside the panel closes it */}
-      <div
-        aria-hidden="true"
-        onClick={() => setOpen(false)}
-        className="fixed inset-0 z-[64] motion-reduce:transition-none"
-        style={{
-          background: 'rgba(77, 69, 96, .18)',
-          opacity: open ? 1 : 0,
-          pointerEvents: open ? 'auto' : 'none',
-          transition: 'opacity .5s ease',
-        }}
-      />
-
-      {/* Panel */}
-      <nav
-        id="side-nav"
-        aria-label="Site"
-        aria-hidden={!open}
-        className="fixed left-0 top-0 z-[65] flex h-dvh flex-col overflow-y-auto px-6 pb-10 max-[399px]:px-4 sm:px-[40px] motion-reduce:transition-none"
-        style={{
-          // Wide enough for the board's two columns; the full width on phones.
-          width: 'min(460px, 100vw)',
-          background: PANEL,
-          // 48px of air between the icons and the NINARÒ wordmark.
-          paddingTop: `calc(${BAR_H} + 48px)`,
-          transform: open ? 'none' : 'translateX(-100%)',
-          boxShadow: open ? '0 0 40px rgba(77, 69, 96, .12)' : 'none',
-          transition: `transform .5s ${EASE}, box-shadow .5s ease`,
-        }}
-      >
-        <TransitionLink
-          href="/"
-          tabIndex={open ? 0 : -1}
-          onClick={() => setOpen(false)}
-          className="mb-8 block"
-          style={linkStyle(false, 0)}
-        >
-          <Image src={NINARO} alt="NINARÒ" width={1252} height={463} className="block h-auto w-[180px]" />
-        </TransitionLink>
-
-        <MenuBoard open={open} pathname={pathname} onNavigate={() => setOpen(false)} itemStyle={(i) => reveal(i + 1)} />
-
-        <span
-          aria-hidden="true"
-          className="my-7 block h-px w-14"
-          style={{ background: INK, opacity: open ? 0.25 : 0, transition: 'opacity .6s ease' }}
-        />
-
-        <a
-          href="https://lineacruda.com"
-          target="_blank"
-          rel="noopener"
-          tabIndex={open ? 0 : -1}
-          onClick={() => setOpen(false)}
-          className="inline-block self-start hover:text-[#4D4560]! hover:tracking-[.18em]"
-          style={linkStyle(false, BOARD.length + 1)}
-        >
-          Tattoo ↗
-        </a>
-      </nav>
+      <SidePanel open={open} pathname={pathname} onClose={() => setOpen(false)} />
     </>
   )
 }

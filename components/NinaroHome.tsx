@@ -5,7 +5,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import type { SelectedWork } from '@/lib/sanity/queries'
 import { TransitionLink, useTransitionCovered, HOME_CLEAR_DELAY } from '@/components/PageTransition'
-import { MenuBoard, NavBand, NavCrest, NAV_TRANSITION, navBarPad, navIconWidth, useScrolled } from '@/components/SideNav'
+import { SidePanel, NavBand, NavCrest, NAV_TRANSITION, navBarPad, navIconWidth, useScrolled } from '@/components/SideNav'
 import { INK_RGB, PALETTE, PIGMENT } from '@/lib/palette'
 import { HomeIntro, useIntroOnce, type IntroLayout } from '@/components/HomeIntro'
 import { InkArt } from '@/components/InkArt'
@@ -480,6 +480,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const [menuOpen, setMenuOpen] = useState(false)
   const [hover, setHover] = useState<number | null>(null)
   const [narrow, setNarrow] = useState(false)
+  // Phones (under 640px): the menu is the subpages' side panel, not the hero menu.
+  const [phone, setPhone] = useState(false)
   const [nudge, setNudge] = useState<readonly number[]>(() => CATS.map(() => 0))
   // Pointer response (logo tilt, icon swell, hero depth) is written as CSS variables onto
   // these nodes from one frame, never React state: a mouse move re-renders nothing.
@@ -523,10 +525,18 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   // Below ~900px the scattered menu stacks into a centred column (same stagger).
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 899px)')
-    const sync = () => setNarrow(mq.matches)
+    const mqPhone = window.matchMedia('(max-width: 639px)')
+    const sync = () => {
+      setNarrow(mq.matches)
+      setPhone(mqPhone.matches)
+    }
     sync()
     mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
+    mqPhone.addEventListener('change', sync)
+    return () => {
+      mq.removeEventListener('change', sync)
+      mqPhone.removeEventListener('change', sync)
+    }
   }, [])
 
   // Pointer response, in one listener and one frame: the logo tilt (cursor offset from the
@@ -616,7 +626,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
     setHover(null)
     // The scattered labels live in the hero, so opening from further down the page
     // first glides back to the top, then opens once the hero is in view.
-    if (menuOpen || window.scrollY < 4) {
+    // The phone panel slides over wherever the page is, so it opens at once.
+    if (menuOpen || phone || window.scrollY < 4) {
       setMenuOpen((o) => !o)
       return
     }
@@ -632,7 +643,18 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
 
   // On narrow screens the stacked menu would sit on top of the logo, so the centre
   // cluster steps aside while it is open. Desktop keeps the logo visible as designed.
-  const centreHidden = narrow && menuOpen
+  const centreHidden = narrow && !phone && menuOpen
+  // Phones: the side panel is open.
+  const panelOpen = phone && menuOpen
+
+  // The page behind the phone panel holds still, as on the subpages.
+  useEffect(() => {
+    if (!panelOpen) return
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [panelOpen])
 
   // Scroll: the hero's parallax and the wings sinking under Selected work, written once
   // per frame. Reduced motion: no movement.
@@ -795,6 +817,12 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         />
       )}
 
+      {/* Phones: the subpages' side panel is the menu (client, 2026-12-11). data-nr-item:
+          taps inside it count as the menu, so they don't close it before a link fires. */}
+      {phone && (
+        <SidePanel data-nr-item="" open={menuOpen} pathname="/" onClose={() => setMenuOpen(false)} />
+      )}
+
       {/* ===== Hero ===== */}
       <section
         ref={heroRef}
@@ -806,7 +834,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         <div
           // items-start: the menu icon column grows tall on desktop, so top-aligning
           // keeps TATTOO near the top rather than centred on the column.
-          className="pointer-events-none fixed left-0 right-0 top-0 z-30 flex items-start justify-between px-[34px]"
+          // Above the phone panel while it is open, so the icons close it (as on the subpages).
+          className={`pointer-events-none fixed left-0 right-0 top-0 flex items-start justify-between px-[34px] ${panelOpen ? 'z-[70]' : 'z-30'}`}
           style={{
             paddingTop: navBarPad(scrolled),
             translate: depth(DEPTH.bar),
@@ -842,7 +871,9 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             href="https://lineacruda.com"
             target="_blank"
             rel="noopener"
-            className="pointer-events-auto relative flex items-center p-1.5"
+            // The phone panel has its own TATTOO, so this one steps aside while it is open.
+            className={`relative flex items-center p-1.5 ${panelOpen ? 'pointer-events-none' : 'pointer-events-auto'}`}
+            tabIndex={panelOpen ? -1 : undefined}
             style={{ animation: `nr-bar-in .9s ${EASE} ${at(LOAD.bar + 0.08)} both` }}
           >
             {/* Small caps, no flower (client, 2026-12-11). */}
@@ -854,7 +885,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                 letterSpacing: '.16em',
                 textTransform: 'uppercase',
                 color: overNight ? GREEN_TEXT : MUTED,
-                transition: `color ${NAV_TRANSITION}`,
+                opacity: panelOpen ? 0 : 1,
+                transition: `color ${NAV_TRANSITION}, opacity .4s ease`,
               }}
             >
               Tattoo
@@ -997,28 +1029,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             pointerEvents: menuOpen ? 'auto' : 'none',
           }}
         >
-          {/* Narrow screens (phones, iPad portrait): the menu is the board of pages, as on
-              the subpages (client, 2026-12-11). Scrolls if a very small screen runs short. */}
-          {narrow && (
-            <div className="absolute inset-0 flex flex-col items-center overflow-y-auto px-6 pb-10 pt-[110px] max-[399px]:px-4">
-              {/* data-nr-item: taps on the board count as the menu, not outside it. */}
-              <div data-nr-item className="my-auto w-full max-w-[420px]">
-              <MenuBoard
-                open={menuOpen}
-                pathname="/"
-                onNavigate={() => setMenuOpen(false)}
-                itemStyle={(i) => ({
-                  opacity: menuOpen ? 1 : 0,
-                  transform: menuOpen ? 'none' : 'translateY(8px)',
-                  transition:
-                    `opacity .7s ${EASE} ${menuOpen ? i * MENU_STAGGER : 0}ms, ` +
-                    `transform .9s ${EASE} ${menuOpen ? i * MENU_STAGGER : 0}ms`,
-                })}
-              />
-              </div>
-            </div>
-          )}
-          {!narrow && CATS.map((c, i) => {
+          {!phone && CATS.map((c, i) => {
             const external = c.href.startsWith('http')
             const style: React.CSSProperties = {
               position: 'absolute',
