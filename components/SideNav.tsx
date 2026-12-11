@@ -85,8 +85,8 @@ export function NavBand({ show, dark = false }: { show: boolean; dark?: boolean 
       className="pointer-events-none absolute inset-x-0 top-0"
       style={{
         height: BAND_H,
-        // dark: night violet, for when a dark section sits under the bar
-        background: dark ? 'rgba(47, 46, 69, .86)' : 'rgba(239, 235, 226, .86)',
+        // dark: night navy, for when a dark section sits under the bar
+        background: dark ? 'rgba(27, 37, 74, .86)' : 'rgba(239, 235, 226, .86)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
         maskImage: 'linear-gradient(to bottom, #000 72%, transparent)',

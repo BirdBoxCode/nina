@@ -50,28 +50,76 @@ const ACCENT = PALETTE.ink
 const NIGHT_TEXT = PALETTE.paperLight
 const NIGHT_LABEL = PIGMENT.lavenderMist
 const NIGHT_RULE = 'rgba(197, 200, 245, .22)'
+/* The header rule starts in her star lime and settles into the lilac rule. */
+const NIGHT_RULE_LEAD = 'rgba(221, 242, 140, .55)'
 /* How far the paper takes to turn to night at the top of the section. */
 const NIGHT_FADE = 'clamp(220px, 38vh, 420px)'
+/* The painting's colours down the fade: pink haze, lilac, ultramarine, into the navy
+   night (PIGMENT hazePink → ultramarine → nightNavy). [position in the fade, r, g, b] */
+const NIGHT_HUES: [number, number, number, number][] = [
+  [0, 237, 172, 245],
+  [0.26, 226, 170, 240],
+  [0.39, 176, 150, 226],
+  [0.52, 112, 112, 196],
+  [0.66, 62, 76, 160],
+  [0.81, 38, 50, 112],
+  [1, 27, 37, 74],
+]
+const nightHue = (t: number) => {
+  const j = Math.max(1, NIGHT_HUES.findIndex(([at]) => at >= t))
+  const [a0, ...c0] = NIGHT_HUES[j - 1]
+  const [a1, ...c1] = NIGHT_HUES[j]
+  const k = (t - a0) / (a1 - a0 || 1)
+  return c0.map((c, i) => Math.round(c + (c1[i] - c) * k)).join(', ')
+}
 /* The fade follows a smootherstep curve sampled finely: a few straight segments left
-   visible creases (bands) where each one met the next. */
+   visible creases (bands) where each one met the next. Below the fade the navy night
+   holds, then settles into teal at the foot of the page. */
 const NIGHT_GROUND = `linear-gradient(to bottom, ${Array.from({ length: 25 }, (_, i) => {
   const t = i / 24
   const a = t * t * t * (t * (t * 6 - 15) + 10)
-  return `rgba(47, 46, 69, ${a.toFixed(3)}) calc(${NIGHT_FADE} * ${t.toFixed(4)})`
-}).join(', ')})`
+  return `rgba(${nightHue(t)}, ${a.toFixed(3)}) calc(${NIGHT_FADE} * ${t.toFixed(4)})`
+}).join(', ')}, ${PIGMENT.nightNavy} 70%, ${PIGMENT.nightTeal} 100%)`
 /* Card frames: frameNight as a solid fill, with a faint lit top edge and rim, and a soft
    drop shadow so the cards lift off the night. */
 const NIGHT_FRAME: React.CSSProperties = {
-  background: PIGMENT.frameNight,
+  background: PIGMENT.frameNavy,
   boxShadow:
-    'inset 0 1px 0 rgba(246, 243, 236, .08), inset 0 0 0 1px rgba(197, 200, 245, .07), 0 26px 50px -20px rgba(20, 19, 34, .6)',
+    'inset 0 1px 0 rgba(246, 243, 236, .08), inset 0 0 0 1px rgba(197, 200, 245, .07), 0 26px 50px -20px rgba(10, 16, 36, .6)',
+}
+/* Her stars on the night, from the painting: [x, y, half-height, colour, stroke] in a
+   1440 × 1551 frame. Lime is the bright note; the rest are lilac and one teal. */
+const NIGHT_STARS: [number, number, number, string, number][] = [
+  [1392, 362, 52, 'rgba(221, 242, 140, .95)', 1.4],
+  [1392, 362, 28.6, 'rgba(221, 242, 140, .66)', 1.1],
+  [176, 268, 24, 'rgba(197, 200, 245, .55)', 1.1],
+  [944, 336, 15, 'rgba(197, 200, 245, .45)', 1],
+  [1062, 220, 10, 'rgba(197, 200, 245, .4)', 1],
+  [1330, 1268, 32, 'rgba(197, 200, 245, .5)', 1.1],
+  [1330, 1268, 17.6, 'rgba(197, 200, 245, .35)', 0.9],
+  [332, 1280, 28, 'rgba(95, 163, 181, .7)', 1.2],
+  [536, 1396, 18, 'rgba(197, 200, 245, .4)', 1],
+  [96, 1492, 12, 'rgba(197, 200, 245, .35)', 1],
+  [760, 1220, 9, 'rgba(221, 242, 140, .6)', 1],
+]
+/* A four-point spark: tall and narrow (width ≈ 0.54 × height), curved in to a pinch. */
+const starPath = (x: number, y: number, r: number) => {
+  const w = r * 0.54
+  const p = (n: number) => n.toFixed(1)
+  const k = r * 0.12
+  return (
+    `M${p(x)} ${p(y - r)} C${p(x + k * 0.25)} ${p(y - k)} ${p(x + k)} ${p(y - k * 0.25)} ${p(x + w)} ${p(y)} ` +
+    `C${p(x + k)} ${p(y + k * 0.25)} ${p(x + k * 0.25)} ${p(y + k)} ${p(x)} ${p(y + r)} ` +
+    `C${p(x - k * 0.25)} ${p(y + k)} ${p(x - k)} ${p(y + k * 0.25)} ${p(x - w)} ${p(y)} ` +
+    `C${p(x - k)} ${p(y - k * 0.25)} ${p(x - k * 0.25)} ${p(y - k)} ${p(x)} ${p(y - r)} Z`
+  )
 }
 /* NIGHT_FADE in px, for the canvas motes. */
 const nightFadePx = () => Math.min(420, Math.max(220, window.innerHeight * 0.38))
 
 /* Glowing motes in two depth planes on the night. Further back: smaller, dimmer, slower
-   on scroll. Colours: lavenderMist and sageMist. */
-const MOTE_COLORS = ['197, 200, 245', '197, 200, 245', '203, 204, 188']
+   on scroll. Colours: lavenderMist, with her star lime as the rare bright one. */
+const MOTE_COLORS = ['197, 200, 245', '197, 200, 245', '197, 200, 245', '221, 242, 140']
 const MOTES_FAR: MoteLayer = {
   count: 22, narrowCount: 10, size: [7, 14], alpha: [0.35, 0.75], rise: [4, 9],
   sway: 8, parallax: 0.15, soft: 0.35, colors: MOTE_COLORS, glow: true, flare: 0.5,
@@ -80,9 +128,9 @@ const MOTES_MID: MoteLayer = {
   count: 12, narrowCount: 6, size: [11, 22], alpha: [0.5, 1], rise: [8, 16],
   sway: 14, parallax: 0.45, soft: 0.1, colors: MOTE_COLORS, glow: true, flare: 1,
 }
-/* Far and mid motes rise on out of the night into the paper above as soft periwinkle-
-   violet haze (no core), thinning out within 200px past the visible edge. */
-const NIGHT_RISE: MoteRise = { above: 200, color: '120, 125, 178', alpha: 0.9 }
+/* Far and mid motes rise on out of the night into the paper above as soft lilac haze
+   (the painting's pink-violet, no core), thinning out within 200px past the visible edge. */
+const NIGHT_RISE: MoteRise = { above: 200, color: '176, 150, 226', alpha: 0.9 }
 
 /* Selected work carousel: the subpages' (components/ArtGallery.tsx) top row, one row of
    large centred cards that steps left and right and loops. Same timing and easing. */
@@ -865,7 +913,7 @@ function WorkCarousel({
               go(d)
             }}
             className="h-2 rounded-full transition-all duration-500"
-            style={{ width: i === current ? 26 : 8, background: NIGHT_TEXT, opacity: i === current ? 0.85 : 0.25 }}
+            style={{ width: i === current ? 26 : 8, background: i === current ? PIGMENT.starLime : NIGHT_TEXT, opacity: i === current ? 1 : 0.25 }}
           />
         ))}
       </div>
@@ -1619,17 +1667,31 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         {/* Night ground, fading in from the paper over NIGHT_FADE. */}
         <div ref={groundRef} aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: NIGHT_GROUND }}>
           <NightAir fade={NIGHT_FADE} />
-          {/* Source glow: a soft periwinkle light along the night's top edge, slowly
-              swelling, so the motes rising out of it look lit from below. */}
+          {/* Her stars: still four-point sparks from the painting, lime and lilac, scattered
+              thinly over the night. Cropped, never stretched, on narrow screens. */}
+          <svg
+            className="absolute inset-0 h-full w-full"
+            viewBox="0 0 1440 1551"
+            preserveAspectRatio="xMidYMid slice"
+            fill="none"
+            strokeLinejoin="round"
+          >
+            {NIGHT_STARS.map(([x, y, r, color, w], i) => (
+              <path key={i} d={starPath(x, y, r)} stroke={color} strokeWidth={w} />
+            ))}
+          </svg>
+          {/* Source glow: a soft teal light (the painting's), with faint pink and lime pools,
+              along the night's top edge, slowly swelling, so the motes rising out of it
+              look lit from below. */}
           <div
             className="absolute inset-x-0"
             style={{
               top: `calc(${NIGHT_FADE} * .1)`,
               height: `calc(${NIGHT_FADE} * 2)`,
               background:
-                'radial-gradient(ellipse 60% 33% at 50% 43.2%, rgba(142, 151, 192, .3), transparent 72%), ' +
-                'radial-gradient(ellipse 30% 24% at 22% 46.8%, rgba(197, 200, 245, .14), transparent 70%), ' +
-                'radial-gradient(ellipse 28% 22.8% at 80% 45.6%, rgba(197, 200, 245, .12), transparent 70%)',
+                'radial-gradient(ellipse 60% 33% at 50% 43.2%, rgba(55, 124, 142, .35), transparent 72%), ' +
+                'radial-gradient(ellipse 30% 24% at 22% 46.8%, rgba(237, 172, 245, .12), transparent 70%), ' +
+                'radial-gradient(ellipse 28% 22.8% at 80% 45.6%, rgba(221, 242, 140, .08), transparent 70%)',
               opacity: 0.7,
               animation: 'nr-shaft 12s ease-in-out -4s infinite',
             }}
@@ -1678,7 +1740,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
           >
             {selectedWork?.heading ?? 'Selected work'}
           </h2>
-          <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${NIGHT_RULE} 0 60%, transparent)` }} />
+          <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${NIGHT_RULE_LEAD}, ${NIGHT_RULE} 18% 60%, transparent)` }} />
           <span style={{ fontSize: '10.5px', letterSpacing: '.24em', textTransform: 'uppercase', color: NIGHT_LABEL }}>
             {selectedWork?.years ?? '2021 — 2026'}
           </span>

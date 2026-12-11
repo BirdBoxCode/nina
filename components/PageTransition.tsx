@@ -4,8 +4,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 
-// Night violet: the home page's Selected work ground.
-const PANEL = '#2F2E45'
+// Night navy: the home page's Selected work ground (PIGMENT.nightNavy).
+const PANEL = '#1B254A'
 /* The crest rides the panel as a paper-coloured cut-out. */
 const CUTOUT = '#EFEBE2'
 const CREST = '/images/assets/opera-senza.png'
