@@ -9,7 +9,7 @@ export function CustomCursor() {
   const { cursorOverride } = useIntro()
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-[10000]">
+    <div className="fixed inset-0 pointer-events-none z-[10000] [view-transition-name:nr-cursor]">
       <AnimatePresence>
         {cursorOverride !== null && (
           <motion.div

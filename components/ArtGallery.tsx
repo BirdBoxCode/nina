@@ -2,14 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import {
-  motion,
-  useScroll,
-  useSpring,
-  useTransform,
-  useVelocity,
-  type MotionValue,
-} from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   TransitionLink,
   useTransitionCovered,
@@ -21,10 +14,6 @@ import { CATEGORY_META, type ArtCategory, type Artwork } from '@/lib/artworks'
 // Paper ground, matching the home page.
 const SURFACE = PAPER
 const INK = '#2E3352'
-
-// Peak diagonal, in degrees. Shared by the load-in and the scroll response so
-// both lean the same way — scrolling down maps to a negative skew, so entry does too.
-const SKEW_MAX = 4
 
 /* Carousel: two linked rows that step together. Each row holds PER_ROW items. */
 const PER_ROW = 8
@@ -144,7 +133,6 @@ function CarouselRow({
   lag,
   reduced,
   entryDelay,
-  skew,
   onPick,
 }: {
   slots: Slot[]
@@ -155,7 +143,6 @@ function CarouselRow({
   lag: number
   reduced: boolean
   entryDelay: number
-  skew: MotionValue<number>
   /** Called with the step offset of a clicked card; returns true if it took the click. */
   onPick: (offset: number, e: React.MouseEvent) => boolean
 }) {
@@ -166,41 +153,39 @@ function CarouselRow({
   const duration = instant || drag !== 0 ? 0 : reduced ? 0.25 : STEP_S
 
   return (
-    // Load-in: the row flies up carrying the scroll lean, then settles — as the grid did.
+    // Load-in: the row rises and settles. No diagonal lean, on entry or on scroll
+    // (client, 2026-12-11).
     <motion.div
-      initial={{ opacity: 0, y: 110, skewY: -SKEW_MAX }}
-      whileInView={{ opacity: 1, y: 0, skewY: 0 }}
+      initial={{ opacity: 0, y: 110 }}
+      whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.2 }}
       transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1], delay: entryDelay }}
     >
-      {/* Scroll-velocity skew — independent of the entry animation above */}
-      <motion.div style={{ skewY: skew }}>
-        <div
-          className="flex"
-          style={{
-            gap: 'var(--g)',
-            // Start the track so card `at` sits where the centred top card does.
-            paddingLeft: 'calc(50% - var(--tw) / 2)',
-            transform:
-              `translate3d(calc(${-at} * (var(--cw) + var(--g)) + ${drag.toFixed(1)}px), 0, 0)`,
-            transition: duration ? `transform ${duration}s ${STEP_EASE} ${reduced ? 0 : lag}s` : 'none',
-            willChange: 'transform',
-          }}
-        >
-          {tripled.map((slot, r) => (
-            <div
-              key={r}
-              className="shrink-0"
-              style={{ width: 'var(--cw)' }}
-              // Cards well off screen stay out of the tab order and the accessibility tree.
-              // Top keeps its peeking neighbours live (a click centres them).
-              inert={large ? Math.abs(r - at) > 1 : r - at < -1 || r - at > 3}
-            >
-              <CarouselTile slot={slot} large={large} onActivate={(e) => onPick(r - at, e)} />
-            </div>
-          ))}
-        </div>
-      </motion.div>
+      <div
+        className="flex"
+        style={{
+          gap: 'var(--g)',
+          // Start the track so card `at` sits where the centred top card does.
+          paddingLeft: 'calc(50% - var(--tw) / 2)',
+          transform:
+            `translate3d(calc(${-at} * (var(--cw) + var(--g)) + ${drag.toFixed(1)}px), 0, 0)`,
+          transition: duration ? `transform ${duration}s ${STEP_EASE} ${reduced ? 0 : lag}s` : 'none',
+          willChange: 'transform',
+        }}
+      >
+        {tripled.map((slot, r) => (
+          <div
+            key={r}
+            className="shrink-0"
+            style={{ width: 'var(--cw)' }}
+            // Cards well off screen stay out of the tab order and the accessibility tree.
+            // Top keeps its peeking neighbours live (a click centres them).
+            inert={large ? Math.abs(r - at) > 1 : r - at < -1 || r - at > 3}
+          >
+            <CarouselTile slot={slot} large={large} onActivate={(e) => onPick(r - at, e)} />
+          </div>
+        ))}
+      </div>
     </motion.div>
   )
 }
@@ -213,17 +198,6 @@ export function ArtGallery({
   pieces: Artwork[]
 }) {
   const meta = CATEGORY_META[category]
-
-  // One scroll listener for the whole page; both rows share the value.
-  const { scrollY } = useScroll()
-  const velocity = useVelocity(scrollY)
-  const smoothVelocity = useSpring(velocity, { stiffness: 320, damping: 55 })
-  const skew = useTransform(
-    smoothVelocity,
-    [-2400, 0, 2400],
-    [SKEW_MAX, 0, -SKEW_MAX],
-    { clamp: true }
-  )
 
   // Arriving via the wipe means this page mounts hidden — hold the reveal until
   // the panel has cleared. Captured once at mount so it never re-triggers.
@@ -395,7 +369,7 @@ export function ArtGallery({
       <main className="mx-auto max-w-[1280px] px-6 pt-10 md:px-10 md:pt-16">
         <div className="mb-12 flex items-baseline gap-4 md:mb-20">
           <h1
-            className="font-display font-medium text-[44px] leading-none md:text-[64px]"
+            className="font-display font-medium text-[28px] leading-none md:text-[34px]"
             style={{ color: INK }}
           >
             {meta.label}
@@ -437,7 +411,6 @@ export function ArtGallery({
             lag={0}
             reduced={reduced}
             entryDelay={baseDelay}
-            skew={skew}
             onPick={pickTop}
           />
 
@@ -480,7 +453,6 @@ export function ArtGallery({
             lag={BOTTOM_LAG_S}
             reduced={reduced}
             entryDelay={baseDelay + 0.15}
-            skew={skew}
             onPick={pickBottom}
           />
         </div>

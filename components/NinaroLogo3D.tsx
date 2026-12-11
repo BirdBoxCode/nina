@@ -388,7 +388,8 @@ function Extruded3D({
 
 /** NINARÒ wordmark in 3D. */
 export function NinaroLogo3D(props: {
-  glide: Glide
+  /** Omit to have it follow the cursor on its own. */
+  glide?: Glide
   visible: boolean
   shadow?: string
   onReady: () => void
@@ -399,7 +400,8 @@ export function NinaroLogo3D(props: {
 
 /** Opera Senza crest in 3D. */
 export function Crest3D(props: {
-  glide: Glide
+  /** Omit to have it follow the cursor on its own. */
+  glide?: Glide
   visible: boolean
   shadow?: string
   onReady: () => void

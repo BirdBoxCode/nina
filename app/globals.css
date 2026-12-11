@@ -180,3 +180,57 @@
     transform: none !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Page transitions: the camera move between frames on the canvas
+   (components/PageTransition.tsx, lib/canvasMap.ts). The move itself is driven from
+   script; here the browser's default cross-fade is switched off for it, the canvas
+   between frames gets its colour, and the crest, cursor and page stills hold their own
+   layers.
+   --------------------------------------------------------------------------- */
+/* The board between frames: warm white paper (client, 2026-12-11), drawn in code with no
+   image file. Top to bottom: a soft darkening toward the edges, fine paper fibre, and a
+   very light canvas weave (threads every 3px both ways). Still, so cheap on tablets. */
+html.cv-pan::view-transition {
+  background-color: #F3F0E8;
+  background-image:
+    radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(110, 98, 74, 0.13)),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.38 0 0 0 0 0.3 0 0 0 0.7 -0.28'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"),
+    repeating-linear-gradient(0deg, rgba(110, 98, 74, 0.035) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(110, 98, 74, 0.03) 0 1px, transparent 1px 3px);
+}
+/* The pages themselves: placed and mounted by script (mount, cut line, corners, shadow). */
+html.cv-pan::view-transition-old(root),
+html.cv-pan::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* The other pages' stills and the frame names on the zoomed-out canvas: placed by script,
+   no fade of their own. The stills clip to their softened corners. */
+::view-transition-group(*.cv-thumb),
+::view-transition-new(*.cv-thumb),
+::view-transition-group(*.cv-label),
+::view-transition-new(*.cv-label) {
+  animation: none;
+}
+::view-transition-group(*.cv-thumb) {
+  overflow: hidden;
+}
+/* A frame's name on the board: small caps in the icon green's label shade. */
+.cv-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #5c5d4c; /* PIGMENT.greenLabel */
+}
+/* The crest glides from its spot on the old page to its spot on the new one. */
+::view-transition-group(nr-crest) {
+  animation-duration: 0.9s;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
