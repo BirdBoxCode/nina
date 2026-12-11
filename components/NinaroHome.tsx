@@ -5,7 +5,7 @@ import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import type { SelectedWork } from '@/lib/sanity/queries'
 import { TransitionLink, useTransitionCovered, HOME_CLEAR_DELAY } from '@/components/PageTransition'
-import { NavBand, NavCrest, NAV_TRANSITION, navBarPad, navIconWidth, useScrolled } from '@/components/SideNav'
+import { MenuBoard, NavBand, NavCrest, NAV_TRANSITION, navBarPad, navIconWidth, useScrolled } from '@/components/SideNav'
 import { INK_RGB, PALETTE, PIGMENT } from '@/lib/palette'
 import { HomeIntro, useIntroOnce, type IntroLayout } from '@/components/HomeIntro'
 import { InkArt } from '@/components/InkArt'
@@ -930,7 +930,6 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                 style={{
                   width: LOGO_W,
                   marginBottom: 'clamp(10px, 1.5vw, 22px)',
-                  filter: CREST_SHADOW,
                 }}
               >
                 <Image
@@ -940,12 +939,23 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                   height={1328}
                   priority
                   className="block h-auto w-full"
-                  style={{ opacity: crest3dReady && !crest3dLost ? 0 : 1, transition: 'opacity .6s ease' }}
+                  style={{
+                    opacity: crest3dReady && !crest3dLost ? 0 : 1,
+                    transition: 'opacity .6s ease',
+                    filter: CREST_SHADOW,
+                  }}
                 />
-                {/* 3D crest over the flat one, under the crest's shadow; the PNG keeps the
-                    layout box and stays as the fallback. */}
+                {/* 3D crest over the flat one; the PNG keeps the layout box and stays as the
+                    fallback. Each carries its own shadow, as the wordmark does: a shadow on
+                    the box holding both was drawn as a square on iPhone Safari while the 3D
+                    canvas loaded (client, 2026-12-11). */}
                 {loaded && !reducedMotion && (
-                  <Crest3D visible={crest3dReady} onReady={onCrest3dReady} onLost={setCrest3dLost} />
+                  <Crest3D
+                    visible={crest3dReady}
+                    shadow={CREST_SHADOW}
+                    onReady={onCrest3dReady}
+                    onLost={setCrest3dLost}
+                  />
                 )}
               </div>
               </div>
@@ -987,7 +997,28 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
             pointerEvents: menuOpen ? 'auto' : 'none',
           }}
         >
-          {CATS.map((c, i) => {
+          {/* Narrow screens (phones, iPad portrait): the menu is the board of pages, as on
+              the subpages (client, 2026-12-11). Scrolls if a very small screen runs short. */}
+          {narrow && (
+            <div className="absolute inset-0 flex flex-col items-center overflow-y-auto px-6 pb-10 pt-[110px] max-[399px]:px-4">
+              {/* data-nr-item: taps on the board count as the menu, not outside it. */}
+              <div data-nr-item className="my-auto w-full max-w-[420px]">
+              <MenuBoard
+                open={menuOpen}
+                pathname="/"
+                onNavigate={() => setMenuOpen(false)}
+                itemStyle={(i) => ({
+                  opacity: menuOpen ? 1 : 0,
+                  transform: menuOpen ? 'none' : 'translateY(8px)',
+                  transition:
+                    `opacity .7s ${EASE} ${menuOpen ? i * MENU_STAGGER : 0}ms, ` +
+                    `transform .9s ${EASE} ${menuOpen ? i * MENU_STAGGER : 0}ms`,
+                })}
+              />
+              </div>
+            </div>
+          )}
+          {!narrow && CATS.map((c, i) => {
             const external = c.href.startsWith('http')
             const style: React.CSSProperties = {
               position: 'absolute',

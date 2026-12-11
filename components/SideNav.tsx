@@ -164,6 +164,89 @@ export function NavCrest({ compact, show }: { compact: boolean; show: boolean })
 }
 
 /** Subpage navigation: fixed icon bar (as on the home page) opening a left-hand panel. */
+/**
+ * The menu as a small map of the page canvas: mounted tiles where the pages sit on the
+ * board, Home's crest in the middle, the page you're on marked in green. Folds into one
+ * column under 360px. Used by the subpage menu and, on narrow screens, the home menu.
+ * `itemStyle(i)` gives each tile its entrance (tiles run in reading order down the board).
+ */
+export function MenuBoard({
+  open,
+  pathname,
+  onNavigate,
+  itemStyle,
+  className = '',
+}: {
+  open: boolean
+  pathname: string
+  onNavigate: () => void
+  itemStyle: (i: number) => React.CSSProperties
+  className?: string
+}) {
+  return (
+    <ul
+      className={`m-0 grid list-none grid-cols-[1fr_clamp(56px,16%,72px)_1fr] grid-rows-[repeat(4,auto)] gap-2.5 p-0 max-[359px]:grid-cols-1 max-[359px]:grid-rows-none max-[359px]:gap-2 ${className}`}
+    >
+      {BOARD.map((t, i) => {
+        const active = pathname === t.href
+        const home = t.href === '/'
+        return (
+          <li
+            key={t.href}
+            className="min-w-0 [grid-column:var(--col)] [grid-row:var(--row)] max-[359px]:[grid-column:auto] max-[359px]:[grid-row:auto]"
+            style={{ '--col': t.col, '--row': t.row, ...itemStyle(i) } as React.CSSProperties}
+          >
+            <TransitionLink
+              href={t.href}
+              tabIndex={open ? 0 : -1}
+              aria-current={active ? 'page' : undefined}
+              aria-label={home ? 'NINARÒ — home' : undefined}
+              onClick={(e) => {
+                // The page you're on: just close the menu, no move to the same page.
+                if (active) e.preventDefault()
+                onNavigate()
+              }}
+              className="group block h-full rounded-[5px] p-[5px] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[var(--lift)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              style={
+                {
+                  background: TILE.mount,
+                  boxShadow: TILE.shadow,
+                  '--lift': TILE.shadowLift,
+                } as React.CSSProperties
+              }
+            >
+              <span
+                className={`flex h-full items-center justify-center rounded-[2px] px-1.5 text-center max-[359px]:py-3 ${home ? 'max-[359px]:py-2' : 'aspect-[3/2] max-[359px]:aspect-auto'}`}
+                style={{
+                  background: active ? TILE.here : TILE.page,
+                  boxShadow: `inset 0 0 0 1px ${TILE.cut}`,
+                  transition: 'background-color .4s ease',
+                }}
+              >
+                {home ? (
+                  <Image src={CREST} alt="" width={1192} height={1328} className="block h-auto w-[62%] max-[359px]:w-7" />
+                ) : (
+                  <span
+                    className="block text-[10px] leading-tight tracking-[.14em] transition-[letter-spacing] duration-300 group-hover:tracking-[.2em] sm:text-[11px]"
+                    style={{
+                      fontFamily: 'var(--font-display)',
+                      fontWeight: 600,
+                      textTransform: 'uppercase',
+                      color: active ? PIGMENT.greenInk : PIGMENT.greenLabel,
+                    }}
+                  >
+                    {t.label}
+                  </span>
+                )}
+              </span>
+            </TransitionLink>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function SideNav() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -313,62 +396,7 @@ export function SideNav() {
           <Image src={NINARO} alt="NINARÒ" width={1252} height={463} className="block h-auto w-[180px]" />
         </TransitionLink>
 
-        <ul
-          className="m-0 grid list-none grid-cols-[1fr_clamp(56px,16%,72px)_1fr] grid-rows-[repeat(4,auto)] gap-2.5 p-0 max-[359px]:grid-cols-1 max-[359px]:grid-rows-none max-[359px]:gap-2"
-        >
-          {BOARD.map((t, i) => {
-            const active = pathname === t.href
-            const home = t.href === '/'
-            return (
-              <li
-                key={t.href}
-                className="min-w-0 [grid-column:var(--col)] [grid-row:var(--row)] max-[359px]:[grid-column:auto] max-[359px]:[grid-row:auto]"
-                style={{ '--col': t.col, '--row': t.row, ...reveal(i + 1) } as React.CSSProperties}
-              >
-                <TransitionLink
-                  href={t.href}
-                  tabIndex={open ? 0 : -1}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={home ? 'NINARÒ — home' : undefined}
-                  onClick={() => setOpen(false)}
-                  className="group block h-full rounded-[5px] p-[5px] transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-[var(--lift)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                  style={
-                    {
-                      background: TILE.mount,
-                      boxShadow: TILE.shadow,
-                      '--lift': TILE.shadowLift,
-                    } as React.CSSProperties
-                  }
-                >
-                  <span
-                    className={`flex h-full items-center justify-center rounded-[2px] px-1.5 text-center max-[359px]:py-3 ${home ? 'max-[359px]:py-2' : 'aspect-[3/2] max-[359px]:aspect-auto'}`}
-                    style={{
-                      background: active ? TILE.here : TILE.page,
-                      boxShadow: `inset 0 0 0 1px ${TILE.cut}`,
-                      transition: 'background-color .4s ease',
-                    }}
-                  >
-                    {home ? (
-                      <Image src={CREST} alt="" width={1192} height={1328} className="block h-auto w-[62%] max-[359px]:w-7" />
-                    ) : (
-                      <span
-                        className="block text-[10px] leading-tight tracking-[.14em] transition-[letter-spacing] duration-300 group-hover:tracking-[.2em] sm:text-[11px]"
-                        style={{
-                          fontFamily: 'var(--font-display)',
-                          fontWeight: 600,
-                          textTransform: 'uppercase',
-                          color: active ? PIGMENT.greenInk : PIGMENT.greenLabel,
-                        }}
-                      >
-                        {t.label}
-                      </span>
-                    )}
-                  </span>
-                </TransitionLink>
-              </li>
-            )
-          })}
-        </ul>
+        <MenuBoard open={open} pathname={pathname} onNavigate={() => setOpen(false)} itemStyle={(i) => reveal(i + 1)} />
 
         <span
           aria-hidden="true"
