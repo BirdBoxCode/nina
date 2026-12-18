@@ -341,6 +341,10 @@ export function SidePanel({
         // Wide enough for the board's two columns; the full width on phones.
         width: 'min(460px, 100vw)',
         background: PANEL,
+        // Where the browser shows a scrollbar (Windows, older Macs, "always show"), keep it a
+        // thin sage one on a clear track instead of the default grey strip.
+        scrollbarWidth: 'thin',
+        scrollbarColor: `${PIGMENT.iconGreen} transparent`,
         // 48px of air between the icons and the NINARÒ wordmark.
         paddingTop: `calc(${BAR_H} + 48px)`,
         transform: open ? 'none' : 'translateX(-100%)',
