@@ -317,9 +317,9 @@ export function PageTransitionProvider({ children }: { children: React.ReactNode
         // Reduced motion, or two pages on the same spot: the browser's soft cross-fade.
         const moving =
           (a.x !== b.x || a.y !== b.y) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        // Crossing from one side of Home to the other, or two or more rows up or down the
-        // same side (client, 2026-12-11): zoom out to the whole canvas. Neighbours glide.
-        const crossing = moving && (Math.abs(to.x - from.x) >= 2 || Math.abs(to.y - from.y) >= 2)
+        // Crossing from one side of Home to the other: zoom out to the whole canvas. Moves up or
+        // down the same side glide, however far (client, 2026-12-18).
+        const crossing = moving && Math.abs(to.x - from.x) >= 2
         let overview: Cam | null = null
         if (crossing) {
           const bd = canvasBounds()

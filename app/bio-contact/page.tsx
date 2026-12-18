@@ -30,10 +30,10 @@ export default async function BioContactPage() {
           </div>
           
           <div className="sticky top-32 h-fit">
-            <h2 className="text-3xl font-bold tracking-tighter uppercase mb-12 border-b border-black pb-4">Inquiries</h2>
+            <h2 className="text-3xl font-bold tracking-tighter uppercase mb-12">Inquiries</h2>
             <ContactForm />
             
-            <div className="mt-16 pt-8 border-t border-black/5 flex flex-col gap-4">
+            <div className="mt-16 pt-8 flex flex-col gap-4">
               <div className="flex justify-between items-center text-[10px] tracking-[0.5em] uppercase opacity-40">
                 <span>Instagram</span>
                 <a href="#" className="hover:opacity-100 transition-opacity">@ninarostudio</a>

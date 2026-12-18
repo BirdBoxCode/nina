@@ -28,7 +28,7 @@ export function SubPageLayout({ variant, title, subtitle, children }: SubPageLay
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-current pb-4"
+            className="flex flex-wrap items-end gap-x-4 gap-y-2"
           >
             <h1 className="text-5xl md:text-8xl font-display font-medium tracking-tighter uppercase leading-none">
               {title}
@@ -52,9 +52,7 @@ export function SubPageLayout({ variant, title, subtitle, children }: SubPageLay
 
       {/* Stylish Vertical Label for Desktop */}
       <div className="hidden lg:flex fixed left-4 top-1/2 -rotate-90 origin-left items-center gap-4 text-[10px] tracking-[0.5em] uppercase opacity-30 select-none">
-        <span className="w-12 h-px bg-current" />
         {isArt ? "Ninarò Studio" : "Lineacruda Practice"}
-        <span className="w-12 h-px bg-current" />
       </div>
     </div>
   )

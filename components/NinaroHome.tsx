@@ -19,20 +19,17 @@ const NinaroLogo3D = dynamic(() => import('@/components/NinaroLogo3D').then((m) 
   ssr: false,
 })
 /* Shadows under the 3D pieces, matching the flat crest's. */
-const LOGO_SHADOW = `drop-shadow(2px 5px 5px rgba(${INK_RGB}, 0.3))`
+const LOGO_SHADOW = `drop-shadow(1px 3px 4px rgba(${INK_RGB}, 0.14))`
 
 /* Cursor depth on the hero. Each layer shifts by its depth in px at the viewport edge:
    positive follows the cursor (near), negative runs against it (far). Uses the standalone
    `translate` property, which composes with each element's existing transform. */
 const depth = (px: number) => `calc(var(--nr-dx, 0) * ${px}px) calc(var(--nr-dy, 0) * ${px}px)`
 const DEPTH_EASE = 'translate .9s cubic-bezier(.2,.7,.2,1)'
-const DEPTH = { bar: 4, logo: 8 }
+const DEPTH = { logo: 8 }
 /* The crest's shadow on the paper: static, at its old resting value. Shared with the intro
    so its crest lands identical to this one. */
-const CREST_SHADOW = `drop-shadow(3px 8px 10px rgba(${INK_RGB}, 0.3))`
-
-/* Menu labels sit at mixed depths (10–22px) so they part from one another in space. */
-const labelDepth = (i: number) => 10 + ((i * 5) % 13)
+const CREST_SHADOW = `drop-shadow(2px 5px 8px rgba(${INK_RGB}, 0.14))`
 
 /* --- Design tokens (organic: ink on paper, see lib/palette.ts) --- */
 const PAPER = PALETTE.paper
@@ -44,7 +41,6 @@ const RULE = PALETTE.rule
    behind it. Still: no stars, motes, haze or other motion on this ground (client,
    2026-12-11). Text is the green deepened to an ink. */
 const GREEN_TEXT = PIGMENT.greenInk
-const GREEN_RULE = 'rgba(35, 36, 27, .22)'
 /* How far the paper takes to turn to green at the top of the section. */
 const GREEN_FADE = 'clamp(220px, 38vh, 420px)'
 /* Paper into the icon green along a smootherstep curve, sampled finely so no bands show. */
@@ -92,6 +88,11 @@ const SVG = {
    the whole cluster in view. 20% under the earlier clamp(140px, min(19vw, 44vh), 340px)
    (client, 2026-12-11). */
 const LOGO_W = 'clamp(112px, min(15.2vw, 35.2vh), 272px)'
+/* Unscrolled, the top bar sits at the corners of this frame (in logo widths, centred on the
+   logo) rather than the window's, so the icons and TATTOO keep their laptop distance from
+   the logo on bigger or full screens. Measured from 1148×801 (client, 2026-12-18). */
+const BAR_FRAME = { w: 6.58, h: 4.59 }
+const BAR_SIDE = 34
 /* The wordmark's ink sits left of its box (the Ò's accent widens it on the right), so it
    is nudged right by this share of its width to sit optically under the crest. */
 const WORDMARK_NUDGE = 0.012
@@ -113,16 +114,18 @@ const WING_GAP = `calc(100% + ${LOGO_W} * 0.12)`
 
 const EASE = 'cubic-bezier(.2,.7,.2,1)'
 
-/* Load sequence, in seconds from the start: crest, wordmark, its light pass, top bar,
-   then the wings unfurl as the finale and the scroll line settles last. */
+/* Load sequence, in seconds from the start: crest, wordmark, the wings start inking in,
+   the wordmark's light pass, the top bar once the wings are underway (client, 2026-12-18),
+   and the scroll line settles last. The wings' ink-in starts slow: nothing shows for
+   ~0.5s, so the bar waits until they are visibly drawing. */
 const LOAD = {
   crest: 0.15,
   wordmark: 0.6,
   sheen: 1.45,
-  bar: 1.0,
-  wings: 1.3,
+  bar: 1.8,
+  wings: 0.7,
   wingStagger: 0.1,
-  cue: 2.2,
+  cue: 2.3,
   done: 3.6,
 }
 /* Wings ink in along their lines, once: seconds per strand, and between strands. */
@@ -153,13 +156,17 @@ const GRAIN_URL =
 const CATS = [
   { label: 'Murals', href: '/walls', left: '31%', top: '21%', rot: 0 },
   { label: 'Paintings', href: '/paintings', left: '27%', top: '36%', rot: 0 },
-  { label: 'About', href: '/bio-contact', left: '25%', top: '53%', rot: 0 },
-  { label: 'Installations', href: '/installations', left: '26%', top: '68%', rot: 0 },
+  { label: 'Installations', href: '/installations', left: '25%', top: '53%', rot: 0 },
+  { label: 'About', href: '/bio-contact', left: '26%', top: '68%', rot: 0 },
   { label: 'Stage Design', href: '/stage-design', left: '69%', top: '21%', rot: 0 },
   { label: 'Workshops', href: '/workshops', left: '73%', top: '36%', rot: 0 },
   { label: 'Illustrations', href: '/illustration', left: '75%', top: '53%', rot: 0 },
   { label: 'Shop', href: '/shop', left: '74%', top: '68%', rot: 0 },
 ] as const
+
+/* The scattered menu never spreads taller than this, centred on the hero (and so on the logo),
+   so on tall screens the labels keep their laptop spacing around it (client, 2026-12-18). */
+const MENU_MAX_H = 820
 
 /**
  * Selected work. Titles are placeholders from the design — swap for real project
@@ -482,6 +489,8 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const [narrow, setNarrow] = useState(false)
   // Phones (under 640px): the menu is the subpages' side panel, not the hero menu.
   const [phone, setPhone] = useState(false)
+  // Top bar framed round the logo: wide, landscape screens only (see BAR_FRAME).
+  const [framed, setFramed] = useState(false)
   const [nudge, setNudge] = useState<readonly number[]>(() => CATS.map(() => 0))
   // Pointer response (logo tilt, icon swell, hero depth) is written as CSS variables onto
   // these nodes from one frame, never React state: a mouse move re-renders nothing.
@@ -518,24 +527,61 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const openHero = useCallback(() => setHeroGo(true), [])
   const scrolled = useScrolled()
   // The hero's own logo covers the crest's job until most of the hero has scrolled away.
-  // The bar turns green once the lower section's faded-in ground is under it.
-  const overNight = useScrolled(() => (workRef.current?.offsetTop ?? Infinity) + window.innerHeight * 0.3)
+  // Over the green: once the ground under the bar is half green (halfway through the section's
+  // fade-in, GREEN_FADE), the bar's crest and icons turn paper and TATTOO turns green ink,
+  // together with the band (client, 2026-12-18).
+  const overNight = useScrolled(
+    () => (workRef.current?.offsetTop ?? Infinity) + Math.min(420, Math.max(220, window.innerHeight * 0.38)) * 0.5 - 30,
+  )
   const pastHero = useScrolled(() => window.innerHeight * 0.75)
+  const barRef = useRef<HTMLDivElement | null>(null)
+
+  // The bar's band takes the colour of the ground under it: --nr-band-tone follows the green
+  // section's fade-in (GREEN_FADE, same smootherstep as GREEN_GROUND) at the band's middle.
+  useEffect(() => {
+    let frame = 0
+    const sync = () => {
+      frame = 0
+      const bar = barRef.current
+      const work = workRef.current
+      if (!bar || !work) return
+      const fade = Math.min(420, Math.max(220, window.innerHeight * 0.38))
+      const bandH = (bar.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
+      const t = Math.min(1, Math.max(0, (bandH / 2 - work.getBoundingClientRect().top) / fade))
+      const a = t * t * t * (t * (t * 6 - 15) + 10)
+      bar.style.setProperty('--nr-band-tone', a.toFixed(3))
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(sync)
+    }
+    sync()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [])
 
   // Below ~900px the scattered menu stacks into a centred column (same stagger).
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 899px)')
     const mqPhone = window.matchMedia('(max-width: 639px)')
+    const mqFramed = window.matchMedia('(min-width: 900px) and (orientation: landscape)')
     const sync = () => {
       setNarrow(mq.matches)
       setPhone(mqPhone.matches)
+      setFramed(mqFramed.matches)
     }
     sync()
     mq.addEventListener('change', sync)
     mqPhone.addEventListener('change', sync)
+    mqFramed.addEventListener('change', sync)
     return () => {
       mq.removeEventListener('change', sync)
       mqPhone.removeEventListener('change', sync)
+      mqFramed.removeEventListener('change', sync)
     }
   }, [])
 
@@ -832,18 +878,23 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         {/* Top bar — fixed; compacts onto a paper band once the page scrolls. The bar
             itself lets clicks through so its box never blocks the content below. */}
         <div
+          ref={barRef}
           // items-start: the menu icon column grows tall on desktop, so top-aligning
           // keeps TATTOO near the top rather than centred on the column.
           // Above the phone panel while it is open, so the icons close it (as on the subpages).
-          className={`pointer-events-none fixed left-0 right-0 top-0 flex items-start justify-between px-[34px] ${panelOpen ? 'z-[70]' : 'z-30'}`}
+          className={`pointer-events-none fixed left-0 right-0 top-0 flex items-start justify-between ${panelOpen ? 'z-[70]' : 'z-30'}`}
           style={{
-            paddingTop: navBarPad(scrolled),
-            translate: depth(DEPTH.bar),
-            transition: `padding-top ${NAV_TRANSITION}, ${DEPTH_EASE}`,
+            // Framed only on wide landscape screens; phones and portrait tablets keep the corners.
+            paddingTop: scrolled || !framed
+              ? navBarPad(true)
+              : `max(${navBarPad(false)}px, calc((100vh - ${LOGO_W} * ${BAR_FRAME.h}) / 2 + ${navBarPad(false)}px))`,
+            paddingLeft: scrolled || !framed ? BAR_SIDE : `max(${BAR_SIDE}px, calc((100% - ${LOGO_W} * ${BAR_FRAME.w}) / 2 + ${BAR_SIDE}px))`,
+            paddingRight: scrolled || !framed ? BAR_SIDE : `max(${BAR_SIDE}px, calc((100% - ${LOGO_W} * ${BAR_FRAME.w}) / 2 + ${BAR_SIDE}px))`,
+            transition: `padding ${NAV_TRANSITION}`,
           }}
         >
-          <NavBand show={scrolled} dark={overNight} />
-          <NavCrest compact show={pastHero && !menuOpen} />
+          <NavBand show={scrolled} tone />
+          <NavCrest compact show={pastHero && !menuOpen} cutout={overNight} />
           <button
             ref={menuBtnRef}
             type="button"
@@ -861,9 +912,31 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                 style={{
                   width: navIconWidth(scrolled),
                   transform: `scale(calc(1 + var(--nr-icon, 0) * ${ICON_GROW}))`,
-                  transition: `width ${NAV_TRANSITION}, transform .5s ${EASE}`,
+                  opacity: overNight ? 0 : 1,
+                  transition: `width ${NAV_TRANSITION}, transform .5s ${EASE}, opacity .5s ease`,
                 }}
               />
+              {/* Over the green: the same icons as a paper-coloured cut-out (as the crest). */}
+              <span
+                className="pointer-events-none absolute left-0 top-0 block"
+                style={{ filter: 'url(#nr-paper-cut)', opacity: overNight ? 1 : 0, transition: 'opacity .5s ease' }}
+              >
+                <FlowerStrip
+                  variant="purple"
+                  state={menuOpen ? 'open' : 'closed'}
+                  style={{
+                    width: navIconWidth(scrolled),
+                    transform: `scale(calc(1 + var(--nr-icon, 0) * ${ICON_GROW}))`,
+                    transition: `width ${NAV_TRANSITION}, transform .5s ${EASE}`,
+                  }}
+                />
+              </span>
+              <svg aria-hidden="true" width="0" height="0" className="absolute">
+                <filter id="nr-paper-cut" colorInterpolationFilters="sRGB">
+                  <feFlood floodColor={PAPER} />
+                  <feComposite in2="SourceAlpha" operator="in" />
+                </filter>
+              </svg>
             </span>
           </button>
 
@@ -1023,8 +1096,14 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
         {/* Scattered menu layer */}
         <div
           ref={layerRef}
-          className="absolute inset-0"
+          className={narrow ? 'absolute inset-0' : 'absolute inset-x-0'}
           style={{
+            ...(narrow
+              ? {}
+              : {
+                  top: `max(0px, calc((100% - ${MENU_MAX_H}px) / 2))`,
+                  bottom: `max(0px, calc((100% - ${MENU_MAX_H}px) / 2))`,
+                }),
             zIndex: menuOpen ? 25 : 5,
             pointerEvents: menuOpen ? 'auto' : 'none',
           }}
@@ -1053,8 +1132,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
               transition:
                 `opacity .7s ${EASE} ${i * MENU_STAGGER}ms, ` +
                 `transform .9s ${EASE} ${i * MENU_STAGGER}ms, ` +
-                `color .4s ease, letter-spacing .4s ease, ${DEPTH_EASE}`,
-              translate: depth(labelDepth(i)),
+                `color .4s ease, letter-spacing .4s ease`,
             }
             const shared = {
               style,
@@ -1125,7 +1203,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
           >
             {selectedWork?.heading ?? 'Selected work'}
           </h2>
-          <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${GREEN_RULE} 60%, transparent)` }} />
+          <span className="flex-1" />
           <span style={{ fontSize: '10.5px', fontWeight: 600, letterSpacing: '.24em', textTransform: 'uppercase', color: GREEN_TEXT }}>
             {selectedWork?.years ?? '2021 — 2026'}
           </span>
