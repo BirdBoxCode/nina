@@ -94,7 +94,7 @@ export const NAV_TRANSITION = `.5s ${EASE}`
  * to fade out at its lower edge so scrolled content slips under it without a hard line.
  * Sits inside the fixed bar; the bar's own children must be `relative` to paint above it.
  */
-export function NavBand({ show, dark = false }: { show: boolean; dark?: boolean }) {
+export function NavBand({ show, dark = false, tone = false }: { show: boolean; dark?: boolean; tone?: boolean }) {
   return (
     <div
       aria-hidden="true"
@@ -102,13 +102,19 @@ export function NavBand({ show, dark = false }: { show: boolean; dark?: boolean 
       style={{
         height: BAND_H,
         // dark: the icon green, for when the home page's green section sits under the bar
-        background: dark ? 'rgba(150, 151, 136, .86)' : 'rgba(239, 235, 226, .86)',
+        // tone: the parent writes --nr-band-tone (0 paper … 1 green) as the ground under the bar
+        // turns, so the band always matches what is behind it (home page, client 2026-12-18).
+        background: tone
+          ? 'color-mix(in srgb, rgba(150, 151, 136, .86) calc(var(--nr-band-tone, 0) * 100%), rgba(239, 235, 226, .86))'
+          : dark
+            ? 'rgba(150, 151, 136, .86)'
+            : 'rgba(239, 235, 226, .86)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
         maskImage: 'linear-gradient(to bottom, #000 72%, transparent)',
         WebkitMaskImage: 'linear-gradient(to bottom, #000 72%, transparent)',
         opacity: show ? 1 : 0,
-        transition: `opacity ${NAV_TRANSITION}, background-color ${NAV_TRANSITION}`,
+        transition: tone ? `opacity ${NAV_TRANSITION}` : `opacity ${NAV_TRANSITION}, background-color ${NAV_TRANSITION}`,
       }}
     />
   )
@@ -124,7 +130,8 @@ const CREST_TOP_COMPACT = `calc(20px + (${ICON_H} - ${CREST_H}) / 4)`
  * Opera Senza crest, centred in the fixed bar and linking home. Shrinks to half with the
  * icons when `compact`. Must sit inside the fixed bar, which is its positioning box.
  */
-export function NavCrest({ compact, show }: { compact: boolean; show: boolean }) {
+/** `cutout`: the crest as a paper-coloured silhouette (as in the Home wipe), for the green ground. */
+export function NavCrest({ compact, show, cutout = false }: { compact: boolean; show: boolean; cutout?: boolean }) {
   return (
     // Outer box carries placement and visibility; the link inside carries the entrance.
     // Kept apart because nr-fadeup fills `both`, and would pin opacity and transform.
@@ -146,18 +153,38 @@ export function NavCrest({ compact, show }: { compact: boolean; show: boolean })
         className="block"
         style={{ animation: `nr-fadeup 1.5s ${EASE} .1s both` }}
       >
-        <Image
-          src={CREST}
-          alt=""
-          width={1192}
-          height={1328}
-          priority
-          className="block h-auto"
-          style={{
-            width: compact ? `calc(${CREST_W} * 0.5)` : CREST_W,
-            transition: `width ${NAV_TRANSITION}`,
-          }}
-        />
+        <span className="relative block">
+          <Image
+            src={CREST}
+            alt=""
+            width={1192}
+            height={1328}
+            priority
+            className="block h-auto"
+            style={{
+              width: compact ? `calc(${CREST_W} * 0.5)` : CREST_W,
+              opacity: cutout ? 0 : 1,
+              transition: `width ${NAV_TRANSITION}, opacity .5s ease`,
+            }}
+          />
+          <span
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              backgroundColor: PIGMENT.paper,
+              WebkitMaskImage: `url(${CREST})`,
+              maskImage: `url(${CREST})`,
+              WebkitMaskSize: 'contain',
+              maskSize: 'contain',
+              WebkitMaskRepeat: 'no-repeat',
+              maskRepeat: 'no-repeat',
+              WebkitMaskPosition: 'center',
+              maskPosition: 'center',
+              opacity: cutout ? 1 : 0,
+              transition: 'opacity .5s ease',
+            }}
+          />
+        </span>
       </TransitionLink>
     </div>
   )
@@ -248,7 +275,7 @@ export function MenuBoard({
 }
 
 /**
- * The slide-in menu panel and its dim layer: NINARÒ, the board of pages, TATTOO. Opened by
+ * The slide-in menu panel and its dim layer: NINARÒ and the board of pages. Opened by
  * the menu icons, which sit above it in the page's fixed bar and close it again. Used by
  * the subpages and, on phones, by the home page (client, 2026-12-11). Escape and the
  * scroll lock belong to the page that owns `open`.
@@ -332,24 +359,6 @@ export function SidePanel({
       </TransitionLink>
 
       <MenuBoard open={open} pathname={pathname} onNavigate={() => onClose()} itemStyle={(i) => reveal(i + 1)} />
-
-      <span
-        aria-hidden="true"
-        className="my-7 block h-px w-14"
-        style={{ background: INK, opacity: open ? 0.25 : 0, transition: 'opacity .6s ease' }}
-      />
-
-      <a
-        href="https://lineacruda.com"
-        target="_blank"
-        rel="noopener"
-        tabIndex={open ? 0 : -1}
-        onClick={() => onClose()}
-        className="inline-block self-start hover:text-[#4D4560]! hover:tracking-[.18em]"
-        style={linkStyle(false, BOARD.length + 1)}
-      >
-        Tattoo ↗
-      </a>
     </nav>
     </>
   )

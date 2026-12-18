@@ -31,21 +31,6 @@
   display: none;
 }
 
-/* Custom scrollbar for webkit */
-::-webkit-scrollbar {
-  width: 8px;
-}
-::-webkit-scrollbar-track {
-  background: #0a0a0a;
-}
-::-webkit-scrollbar-thumb {
-  background: #333;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #555;
-}
-
 /* ---------------------------------------------------------------------------
    NINARÒ home (components/NinaroHome.tsx)
    Keyframes and page-scoped element styling for the paper-ground home page.

@@ -54,6 +54,7 @@ export function InkArt({
   src,
   ratio,
   draw,
+  outline,
   className,
   style,
   fit = 'width',
@@ -63,6 +64,9 @@ export function InkArt({
   ratio: number
   /** Ink the lines in on mount; omit to show the art drawn. */
   draw?: InkDraw
+  /** Draw only the edges of the art, as a line this wide (in the art's own units), instead
+      of filling its shapes. */
+  outline?: number
   className?: string
   style?: React.CSSProperties
   /** 'width' fills the width (height follows); 'height' fills the height. */
@@ -120,7 +124,14 @@ export function InkArt({
         </defs>
       )}
       {art && (
-        <path d={art.d} fill="currentColor" fillRule="evenodd" mask={draw ? `url(#ink-${id})` : undefined} />
+        <path
+          d={art.d}
+          fillRule="evenodd"
+          {...(outline
+            ? { fill: 'none', stroke: 'currentColor', strokeWidth: outline, strokeLinejoin: 'round' as const }
+            : { fill: 'currentColor' })}
+          mask={draw ? `url(#ink-${id})` : undefined}
+        />
       )}
     </svg>
   )

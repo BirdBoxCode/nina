@@ -35,6 +35,9 @@ const T = {
   exit: 0.4,
 }
 const DRAW = { duration: 1.2, stagger: 0.01, width: 40 }
+/* The crest line drawn as an outline, as thin as the wings' lines: they measure 0.74% of
+   the logo width, and the crest art is 1603.9 units across that width (client, 2026-12-18). */
+const CREST_OUTLINE = 12
 
 /* Module scope survives in-app navigation and resets on a full load or refresh. */
 let introShown = false
@@ -167,6 +170,7 @@ export function HomeIntro({
               <InkArt
                 src={crestLineSrc}
                 ratio={crestLineRatio}
+                outline={CREST_OUTLINE}
                 draw={{ ...DRAW, delay: `${T.line}s` }}
               />
             </div>

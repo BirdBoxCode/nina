@@ -47,7 +47,7 @@ const WORDMARK: Extrusion = {
   depth: 34,
   bevelThickness: 12,
   bevelSize: 2.4,
-  side: '#9da0d6',
+  side: '#bfc1e6',
   turn: 0.2,
 }
 
@@ -143,8 +143,8 @@ function Extruded({
       emissive: 0xffffff,
       emissiveMap: map,
       roughness: 0.6,
-      clearcoat: 1,
-      clearcoatRoughness: 0.32,
+      clearcoat: 0.4,
+      clearcoatRoughness: 0.6,
     })
     const side =
       spec.side === 'art'
@@ -152,16 +152,16 @@ function Extruded({
             color: 0x000000,
             emissive: 0xffffff,
             emissiveMap: map,
-            emissiveIntensity: 0.6,
+            emissiveIntensity: 0.85,
             roughness: 0.45,
-            clearcoat: 1,
-            clearcoatRoughness: 0.2,
+            clearcoat: 0.4,
+            clearcoatRoughness: 0.6,
           })
         : new THREE.MeshPhysicalMaterial({
             color: spec.side,
             roughness: 0.45,
-            clearcoat: 1,
-            clearcoatRoughness: 0.2,
+            clearcoat: 0.4,
+            clearcoatRoughness: 0.6,
           })
     return [face, side]
   }, [map, spec])
@@ -205,9 +205,9 @@ function Extruded({
 
   return (
     <>
-      <ambientLight intensity={0.9} />
-      <directionalLight position={[-spec.w * 0.3, spec.h, distance * 0.5]} intensity={1.1} />
-      <pointLight ref={light} position={[0, 0, distance * 0.44]} intensity={1.1} decay={0} />
+      <ambientLight intensity={1.25} />
+      <directionalLight position={[-spec.w * 0.3, spec.h, distance * 0.5]} intensity={0.7} />
+      <pointLight ref={light} position={[0, 0, distance * 0.44]} intensity={0.55} decay={0} />
       {geometries.map(({ geometry, at }, i) => (
         <group
           key={i}
