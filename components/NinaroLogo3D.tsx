@@ -12,6 +12,59 @@ const BLEED = 0.18
 const REBUILD_DELAY = 800
 const MAX_REBUILDS = 3
 const FOV = 30
+/* Canvas resolution, as a multiple of CSS pixels: the screen's density up to 2 normally;
+   when someone zooms in (pinch or browser zoom) the art is redrawn up to 4x so it stays
+   crisp, once the zoom has settled for ZOOM_SETTLE ms. */
+const DPR_MAX = 2
+const DPR_ZOOMED_MAX = 4
+const ZOOM_SETTLE = 250
+/* Only real hardware 3D: software rendering (old or blocklisted GPUs) keeps the flat art. */
+const GL_ATTRIBUTES = { failIfMajorPerformanceCaveat: true } as const
+
+/** Catches a failed load or render inside the 3D art, so the flat art simply stays. */
+class Fallback extends React.Component<{ onFail: () => void; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch() {
+    this.props.onFail()
+  }
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
+/* The screen density at first load, to tell browser zoom (density goes up) from a dense screen. */
+let baseRatio = 0
+
+/** Canvas resolution for the current zoom; see DPR_MAX. */
+function readDpr() {
+  const ratio = window.devicePixelRatio || 1
+  if (!baseRatio) baseRatio = ratio
+  const pinch = window.visualViewport?.scale ?? 1
+  const zoomed = pinch > 1.05 || ratio > baseRatio * 1.05
+  return zoomed ? Math.min(DPR_ZOOMED_MAX, ratio * pinch) : Math.min(DPR_MAX, ratio)
+}
+
+function useZoomDpr() {
+  const [dpr, setDpr] = useState(readDpr)
+  useEffect(() => {
+    let timer = 0
+    const onZoom = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => setDpr(readDpr()), ZOOM_SETTLE)
+    }
+    window.addEventListener('resize', onZoom)
+    window.visualViewport?.addEventListener('resize', onZoom)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('resize', onZoom)
+      window.visualViewport?.removeEventListener('resize', onZoom)
+    }
+  }, [])
+  return dpr
+}
 
 /* How fast a turn settles. Later parts settle slower, so a column ripples rather than
    moving as one block. */
@@ -92,17 +145,23 @@ function Extruded({
   target,
   drift,
   onReady,
+  onBlank,
 }: {
   spec: Extrusion
   target: React.RefObject<Glide>
   drift: boolean
   onReady: () => void
+  /** The first frame came out empty: the GPU drew nothing. */
+  onBlank: () => void
 }) {
   const svg = useLoader(SVGLoader, spec.outline)
   const art = useLoader(THREE.TextureLoader, spec.art)
   const parts = useRef<(THREE.Group | null)[]>([])
   const light = useRef<THREE.PointLight>(null)
   const invalidate = useThree((s) => s.invalidate)
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
   const distance = (spec.h * (1 + BLEED * 2)) / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))
 
   // Front faces sample the artwork at their own position; side walls take the colour at
@@ -179,11 +238,35 @@ function Extruded({
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials])
   useEffect(() => () => map.dispose(), [map])
 
-  // Reveal once the first frame with the art has been drawn.
+  // Reveal once the first frame with the art has been drawn, and only if it really drew:
+  // some old GPUs report 3D support yet render nothing, which would leave a blank space
+  // where the logo should be. Checked once, on a draw made just for the check.
   useEffect(() => {
-    const id = requestAnimationFrame(() => requestAnimationFrame(onReady))
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => {
+        try {
+          gl.render(scene, camera)
+          const c = gl.getContext()
+          const w = c.drawingBufferWidth
+          const h = c.drawingBufferHeight
+          const px = new Uint8Array(w * h * 4)
+          c.readPixels(0, 0, w, h, c.RGBA, c.UNSIGNED_BYTE, px)
+          let drawn = false
+          for (let i = 3; i < px.length; i += 4 * 7) {
+            if (px[i] > 0) {
+              drawn = true
+              break
+            }
+          }
+          if (drawn) onReady()
+          else onBlank()
+        } catch {
+          onBlank()
+        }
+      })
+    })
     return () => cancelAnimationFrame(id)
-  }, [onReady])
+  }, [onReady, onBlank, gl, scene, camera])
 
   useFrame((state, delta) => {
     const l = light.current
@@ -263,7 +346,8 @@ function Extruded3D({
   const [supported] = useState(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
     const probe = document.createElement('canvas')
-    return !!(probe.getContext('webgl2') || probe.getContext('webgl'))
+    // three.js needs WebGL 2; without it (or on software rendering) the flat art stays.
+    return !!probe.getContext('webgl2', GL_ATTRIBUTES)
   })
   // No cursor to follow: the light wanders on its own instead.
   const [drift] = useState(() => !window.matchMedia('(hover: hover) and (pointer: fine)').matches)
@@ -293,6 +377,18 @@ function Extruded3D({
     }
     onReady()
   }, [onReady])
+  // Blank first frame, failed load or render error: show the flat art for good, no rebuilds.
+  const [failed, setFailed] = useState(false)
+  const handleFail = useCallback(() => {
+    if (!alive.current) return
+    rebuilds.current = MAX_REBUILDS
+    setFailed(true)
+    onLostRef.current?.(true)
+  }, [])
+  const dpr = useZoomDpr()
+  useEffect(() => {
+    frame?.()
+  }, [dpr, frame])
 
   useEffect(() => {
     if (!glide) return
@@ -334,7 +430,7 @@ function Extruded3D({
     return () => io.disconnect()
   }, [supported])
 
-  if (!supported) return null
+  if (!supported || failed) return null
 
   return (
     <div
@@ -350,47 +446,48 @@ function Extruded3D({
         transition: 'opacity .6s ease, filter .9s cubic-bezier(.2,.7,.2,1)',
       }}
     >
-      <Canvas
-        key={build}
-        flat
-        dpr={[1, 2]}
-        frameloop={!onScreen ? 'never' : drift ? 'always' : 'demand'}
-        // Size from layout, not the on-screen box: parents scale and tilt this art with CSS,
-        // and measuring through those transforms would feed them back into the canvas size.
-        // No re-measure on scroll either; nothing inside takes pointer events.
-        resize={{ scroll: false, offsetSize: true }}
-        gl={{ antialias: true, alpha: true }}
-        camera={{
-          fov: FOV,
-          position: [0, 0, (spec.h * (1 + BLEED * 2)) / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))],
-          near: 10,
-          far: spec.h * 10,
-        }}
-        onCreated={(s) => {
-          setFrame(() => s.invalidate)
-          s.gl.domElement.addEventListener(
-            'webglcontextlost',
-            (e) => {
-              e.preventDefault()
-              if (!alive.current) return
-              lostRef.current = true
-              setLost(true)
-              onLostRef.current?.(true)
-              // One rebuild per loss; past the limit the flat art simply stays.
-              if (rebuilds.current >= MAX_REBUILDS) return
-              rebuilds.current += 1
-              setTimeout(() => {
-                if (alive.current) setBuild((b) => b + 1)
-              }, REBUILD_DELAY)
-            },
-            { once: true },
-          )
-        }}
-      >
-        <Suspense fallback={null}>
-          <Extruded spec={spec} target={target} drift={drift} onReady={handleReady} />
-        </Suspense>
-      </Canvas>
+      <Fallback key={build} onFail={handleFail}>
+        <Canvas
+          flat
+          dpr={dpr}
+          frameloop={!onScreen ? 'never' : drift ? 'always' : 'demand'}
+          // Size from layout, not the on-screen box: parents scale and tilt this art with CSS,
+          // and measuring through those transforms would feed them back into the canvas size.
+          // No re-measure on scroll either; nothing inside takes pointer events.
+          resize={{ scroll: false, offsetSize: true }}
+          gl={{ antialias: true, alpha: true, ...GL_ATTRIBUTES }}
+          camera={{
+            fov: FOV,
+            position: [0, 0, (spec.h * (1 + BLEED * 2)) / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))],
+            near: 10,
+            far: spec.h * 10,
+          }}
+          onCreated={(s) => {
+            setFrame(() => s.invalidate)
+            s.gl.domElement.addEventListener(
+              'webglcontextlost',
+              (e) => {
+                e.preventDefault()
+                if (!alive.current) return
+                lostRef.current = true
+                setLost(true)
+                onLostRef.current?.(true)
+                // One rebuild per loss; past the limit the flat art simply stays.
+                if (rebuilds.current >= MAX_REBUILDS) return
+                rebuilds.current += 1
+                setTimeout(() => {
+                  if (alive.current) setBuild((b) => b + 1)
+                }, REBUILD_DELAY)
+              },
+              { once: true },
+            )
+          }}
+        >
+          <Suspense fallback={null}>
+            <Extruded spec={spec} target={target} drift={drift} onReady={handleReady} onBlank={handleFail} />
+          </Suspense>
+        </Canvas>
+      </Fallback>
     </div>
   )
 }
