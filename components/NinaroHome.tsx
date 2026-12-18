@@ -41,7 +41,6 @@ const RULE = PALETTE.rule
    behind it. Still: no stars, motes, haze or other motion on this ground (client,
    2026-12-11). Text is the green deepened to an ink. */
 const GREEN_TEXT = PIGMENT.greenInk
-const GREEN_RULE = 'rgba(35, 36, 27, .22)'
 /* How far the paper takes to turn to green at the top of the section. */
 const GREEN_FADE = 'clamp(220px, 38vh, 420px)'
 /* Paper into the icon green along a smootherstep curve, sampled finely so no bands show. */
@@ -115,16 +114,18 @@ const WING_GAP = `calc(100% + ${LOGO_W} * 0.12)`
 
 const EASE = 'cubic-bezier(.2,.7,.2,1)'
 
-/* Load sequence, in seconds from the start: crest, wordmark, its light pass, top bar,
-   then the wings unfurl as the finale and the scroll line settles last. */
+/* Load sequence, in seconds from the start: crest, wordmark, the wings start inking in,
+   the wordmark's light pass, the top bar once the wings are underway (client, 2026-12-18),
+   and the scroll line settles last. The wings' ink-in starts slow: nothing shows for
+   ~0.5s, so the bar waits until they are visibly drawing. */
 const LOAD = {
   crest: 0.15,
   wordmark: 0.6,
   sheen: 1.45,
-  bar: 1.0,
-  wings: 1.3,
+  bar: 1.8,
+  wings: 0.7,
   wingStagger: 0.1,
-  cue: 2.2,
+  cue: 2.3,
   done: 3.6,
 }
 /* Wings ink in along their lines, once: seconds per strand, and between strands. */
@@ -526,8 +527,12 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
   const openHero = useCallback(() => setHeroGo(true), [])
   const scrolled = useScrolled()
   // The hero's own logo covers the crest's job until most of the hero has scrolled away.
-  // The bar turns green once the lower section's faded-in ground is under it.
-  const overNight = useScrolled(() => (workRef.current?.offsetTop ?? Infinity) + window.innerHeight * 0.3)
+  // Over the green: once the ground under the bar is half green (halfway through the section's
+  // fade-in, GREEN_FADE), the bar's crest and icons turn paper and TATTOO turns green ink,
+  // together with the band (client, 2026-12-18).
+  const overNight = useScrolled(
+    () => (workRef.current?.offsetTop ?? Infinity) + Math.min(420, Math.max(220, window.innerHeight * 0.38)) * 0.5 - 30,
+  )
   const pastHero = useScrolled(() => window.innerHeight * 0.75)
   const barRef = useRef<HTMLDivElement | null>(null)
 
@@ -907,9 +912,31 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
                 style={{
                   width: navIconWidth(scrolled),
                   transform: `scale(calc(1 + var(--nr-icon, 0) * ${ICON_GROW}))`,
-                  transition: `width ${NAV_TRANSITION}, transform .5s ${EASE}`,
+                  opacity: overNight ? 0 : 1,
+                  transition: `width ${NAV_TRANSITION}, transform .5s ${EASE}, opacity .5s ease`,
                 }}
               />
+              {/* Over the green: the same icons as a paper-coloured cut-out (as the crest). */}
+              <span
+                className="pointer-events-none absolute left-0 top-0 block"
+                style={{ filter: 'url(#nr-paper-cut)', opacity: overNight ? 1 : 0, transition: 'opacity .5s ease' }}
+              >
+                <FlowerStrip
+                  variant="purple"
+                  state={menuOpen ? 'open' : 'closed'}
+                  style={{
+                    width: navIconWidth(scrolled),
+                    transform: `scale(calc(1 + var(--nr-icon, 0) * ${ICON_GROW}))`,
+                    transition: `width ${NAV_TRANSITION}, transform .5s ${EASE}`,
+                  }}
+                />
+              </span>
+              <svg aria-hidden="true" width="0" height="0" className="absolute">
+                <filter id="nr-paper-cut" colorInterpolationFilters="sRGB">
+                  <feFlood floodColor={PAPER} />
+                  <feComposite in2="SourceAlpha" operator="in" />
+                </filter>
+              </svg>
             </span>
           </button>
 
@@ -1176,7 +1203,7 @@ export function NinaroHome({ selectedWork }: { selectedWork?: SelectedWork | nul
           >
             {selectedWork?.heading ?? 'Selected work'}
           </h2>
-          <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${GREEN_RULE} 60%, transparent)` }} />
+          <span className="flex-1" />
           <span style={{ fontSize: '10.5px', fontWeight: 600, letterSpacing: '.24em', textTransform: 'uppercase', color: GREEN_TEXT }}>
             {selectedWork?.years ?? '2021 — 2026'}
           </span>

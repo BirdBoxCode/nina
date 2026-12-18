@@ -36,6 +36,10 @@ type Extrusion = {
   side: string
   /** Turn toward the cursor, in radians at full glide. */
   turn: number
+  /** Clear coat strength and roughness. Default { strength: 0.4, roughness: 0.6 }. */
+  coat?: { strength: number; roughness: number }
+  /** Strength of the light that follows the cursor. Default 0.55. */
+  glint?: number
 }
 
 /* The outline is traced from ninaro.png; bevel is kept under half the thinnest stroke. */
@@ -62,8 +66,12 @@ const CREST: Extrusion = {
   depth: 28,
   bevelThickness: 8,
   bevelSize: 1.5,
-  side: 'art',
+  side: '#9a9cbc',
   turn: 0.12,
+  /* Its bevel is too thin to catch much light, so a glossier coat and a brighter glint
+     bring its shine level with the wordmark's. */
+  coat: { strength: 0.8, roughness: 0.4 },
+  glint: 0.9,
 }
 
 /* Traced at 4× the 77×247 PNG, one path per flower (top to bottom). */
@@ -136,6 +144,7 @@ function Extruded({
   }, [art])
 
   const materials = useMemo(() => {
+    const coat = spec.coat ?? { strength: 0.4, roughness: 0.6 }
     // Face: the artwork shown as-is (emissive, so lighting never shifts its colours), with
     // a clear coat on top that picks up the moving light.
     const face = new THREE.MeshPhysicalMaterial({
@@ -143,8 +152,8 @@ function Extruded({
       emissive: 0xffffff,
       emissiveMap: map,
       roughness: 0.6,
-      clearcoat: 0.4,
-      clearcoatRoughness: 0.6,
+      clearcoat: coat.strength,
+      clearcoatRoughness: coat.roughness,
     })
     const side =
       spec.side === 'art'
@@ -154,14 +163,14 @@ function Extruded({
             emissiveMap: map,
             emissiveIntensity: 0.85,
             roughness: 0.45,
-            clearcoat: 0.4,
-            clearcoatRoughness: 0.6,
+            clearcoat: coat.strength,
+            clearcoatRoughness: coat.roughness,
           })
         : new THREE.MeshPhysicalMaterial({
             color: spec.side,
             roughness: 0.45,
-            clearcoat: 0.4,
-            clearcoatRoughness: 0.6,
+            clearcoat: coat.strength,
+            clearcoatRoughness: coat.roughness,
           })
     return [face, side]
   }, [map, spec])
@@ -207,7 +216,7 @@ function Extruded({
     <>
       <ambientLight intensity={1.25} />
       <directionalLight position={[-spec.w * 0.3, spec.h, distance * 0.5]} intensity={0.7} />
-      <pointLight ref={light} position={[0, 0, distance * 0.44]} intensity={0.55} decay={0} />
+      <pointLight ref={light} position={[0, 0, distance * 0.44]} intensity={spec.glint ?? 0.55} decay={0} />
       {geometries.map(({ geometry, at }, i) => (
         <group
           key={i}

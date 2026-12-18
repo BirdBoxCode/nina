@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import { PALETTE } from '@/lib/palette'
+import { PIGMENT } from '@/lib/palette'
 import { InkArt } from '@/components/InkArt'
 
 /*
@@ -18,7 +18,6 @@ import { InkArt } from '@/components/InkArt'
 
 /* Shared with NinaroHome's tokens; kept here to avoid a circular import. */
 const PAPER = '#EFEBE2'
-const INK = PALETTE.ink
 
 /* Timeline, in seconds from mount. Total (OPEN + EXIT) stays under 2.2s. */
 const T = {
@@ -35,9 +34,11 @@ const T = {
   exit: 0.4,
 }
 const DRAW = { duration: 1.2, stagger: 0.01, width: 40 }
-/* The crest line drawn as an outline, as thin as the wings' lines: they measure 0.74% of
-   the logo width, and the crest art is 1603.9 units across that width (client, 2026-12-18). */
-const CREST_OUTLINE = 12
+/* The crest line drawn as an outline, matching the wings: as thin as their lines (10 units
+   renders ~1.9px at the largest logo, the wings ~1.95px), in their icon green at their
+   opacity (client, 2026-12-18). */
+const CREST_OUTLINE = 10
+const CREST_LINE = { color: PIGMENT.iconGreen, opacity: 0.5 }
 
 /* Module scope survives in-app navigation and resets on a full load or refresh. */
 let introShown = false
@@ -165,13 +166,14 @@ export function HomeIntro({
           >
             <div
               className="absolute inset-0"
-              style={{ color: INK, animation: `nr-intro-fade ${T.fillDur}s ease-out ${T.fill}s both` }}
+              style={{ color: CREST_LINE.color, animation: `nr-intro-fade ${T.fillDur}s ease-out ${T.fill}s both` }}
             >
               <InkArt
                 src={crestLineSrc}
                 ratio={crestLineRatio}
                 outline={CREST_OUTLINE}
                 draw={{ ...DRAW, delay: `${T.line}s` }}
+                style={{ opacity: CREST_LINE.opacity }}
               />
             </div>
             <div className="relative" style={{ filter: crestShadow }}>
